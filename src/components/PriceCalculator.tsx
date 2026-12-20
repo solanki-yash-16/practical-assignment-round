@@ -180,7 +180,8 @@ export function PriceCalculator({
       if (!res.ok) {
         if (data.breakdown) setServerBreakdown(data.breakdown);
         const msg = data.error || 'Could not validate coupon.';
-        setErrorMsg(msg);
+        // Coupon error is already displayed under the coupon input above
+        // setErrorMsg(msg);
         toast.error(msg);
         return;
       }
