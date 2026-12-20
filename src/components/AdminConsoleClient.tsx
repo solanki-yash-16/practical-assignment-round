@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Download,
   FileSpreadsheet,
+  Loader2,
   Megaphone,
   Pencil,
   Send,
@@ -140,6 +141,13 @@ export function AdminConsoleClient({
   const [annCohortId, setAnnCohortId] = useState(cohorts[0]?.id || '');
   const [annTitle, setAnnTitle] = useState('');
   const [annBody, setAnnBody] = useState('');
+  const [annLoading, setAnnLoading] = useState(false);
+  const [batchLoading, setBatchLoading] = useState(false);
+  const [couponLoading, setCouponLoading] = useState(false);
+  const [reviewLoading, setReviewLoading] = useState<{
+    submissionId: string;
+    action: 'revision_requested' | 'passed' | 'failed';
+  } | null>(null);
 
   // Admin-only Coupon creation state
   const [cCode, setCCode] = useState('');
@@ -200,36 +208,45 @@ export function AdminConsoleClient({
     submissionId: string,
     action: 'revision_requested' | 'passed' | 'failed'
   ) {
-    const comment =
-      reviewComment[submissionId]?.trim() ||
-      (action === 'passed' ? 'Great work! Capstone approved.' : 'Please revise and resubmit.');
-    const res = await fetch(`/api/submissions/${submissionId}/review`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, comment }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      const createdFb = data.feedback || {
-        id: `${nowMs}`,
-        action,
-        comment,
-        reviewed_at: new Date(nowMs).toISOString(),
-      };
-      setSubmissions((prev) =>
-        prev.map((s) =>
-          s.id === submissionId
-            ? {
-                ...s,
-                status: action,
-                feedback: [...(s.feedback || []), createdFb],
-              }
-            : s
-        )
-      );
-      setReviewComment((p) => ({ ...p, [submissionId]: '' }));
-      setToast(`Submission marked as ${action.replace('_', ' ')}.`);
-      toastPopup.success(`Submission marked as ${action.replace('_', ' ')}.`);
+    if (reviewLoading?.submissionId === submissionId) return;
+    setReviewLoading({ submissionId, action });
+    try {
+      const comment =
+        reviewComment[submissionId]?.trim() ||
+        (action === 'passed' ? 'Great work! Capstone approved.' : 'Please revise and resubmit.');
+      const res = await fetch(`/api/submissions/${submissionId}/review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, comment }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const createdFb = data.feedback || {
+          id: `${nowMs}`,
+          action,
+          comment,
+          reviewed_at: new Date(nowMs).toISOString(),
+        };
+        setSubmissions((prev) =>
+          prev.map((s) =>
+            s.id === submissionId
+              ? {
+                  ...s,
+                  status: action,
+                  feedback: [...(s.feedback || []), createdFb],
+                }
+              : s
+          )
+        );
+        setReviewComment((p) => ({ ...p, [submissionId]: '' }));
+        setToast(`Submission marked as ${action.replace('_', ' ')}.`);
+        toastPopup.success(`Submission marked as ${action.replace('_', ' ')}.`);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toastPopup.error(err.error || 'Failed to submit review');
+      }
+    } finally {
+      setReviewLoading(null);
     }
   }
 
@@ -318,23 +335,30 @@ export function AdminConsoleClient({
 
   async function handleBatchCertificates() {
     if (!bulkCohortId) return;
-    const res = await fetch('/api/admin/bulk-certificates', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cohortId: bulkCohortId }),
-    });
-    if (!res.ok) {
-      const err = await res.json();
-      setToast(err.error || 'No eligible learners yet.');
-      return;
+    setBatchLoading(true);
+    try {
+      const res = await fetch('/api/admin/bulk-certificates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cohortId: bulkCohortId }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        setToast(err.error || 'No eligible learners yet.');
+        toastPopup.error(err.error || 'No eligible learners yet.');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Cohort_Certificates_Output.zip`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toastPopup.success('Batch certificates ZIP downloaded.');
+    } finally {
+      setBatchLoading(false);
     }
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Cohort_Certificates_Output.zip`;
-    a.click();
-    URL.revokeObjectURL(url);
   }
 
   async function handleToggleArchive(cohortId: string, currentArchived: boolean) {
@@ -358,48 +382,60 @@ export function AdminConsoleClient({
 
   async function handlePostAnnouncement(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch('/api/admin/pipeline', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'post_announcement',
-        cohortId: annCohortId,
-        title: annTitle,
-        body: annBody,
-      }),
-    });
-    if (res.ok) {
-      setAnnTitle('');
-      setAnnBody('');
-      setToast('Cohort announcement published.');
-      toastPopup.success('Cohort announcement published.');
+    setAnnLoading(true);
+    try {
+      const res = await fetch('/api/admin/pipeline', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'post_announcement',
+          cohortId: annCohortId,
+          title: annTitle,
+          body: annBody,
+        }),
+      });
+      if (res.ok) {
+        setAnnTitle('');
+        setAnnBody('');
+        setToast('Cohort announcement published.');
+        toastPopup.success('Cohort announcement published.');
+      } else {
+        toastPopup.error('Failed to publish announcement.');
+      }
+    } finally {
+      setAnnLoading(false);
     }
   }
 
   async function handleCreateCoupon(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch('/api/admin/coupons', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        code: cCode,
-        description: cDesc,
-        discountType: cType,
-        discountValue: Number(cValue),
-        isSingleUse: cSingleUse,
-        maxUses: Number(cMaxUses),
-        expiresAt: cExpiry || null,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      toastPopup.error(data.error || 'Could not create coupon.');
-      return;
+    setCouponLoading(true);
+    try {
+      const res = await fetch('/api/admin/coupons', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: cCode,
+          description: cDesc,
+          discountType: cType,
+          discountValue: Number(cValue),
+          isSingleUse: cSingleUse,
+          maxUses: Number(cMaxUses),
+          expiresAt: cExpiry || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toastPopup.error(data.error || 'Could not create coupon.');
+        return;
+      }
+      setCoupons((prev) => [data.coupon, ...prev]);
+      setCCode('');
+      setCDesc('');
+      toastPopup.success(`Coupon ${data.coupon.code} created!`);
+    } finally {
+      setCouponLoading(false);
     }
-    setCoupons((prev) => [data.coupon, ...prev]);
-    setCCode('');
-    setCDesc('');
-    toastPopup.success(`Coupon ${data.coupon.code} created!`);
   }
 
   async function handleToggleCoupon(id: string, isActive: boolean) {
@@ -424,7 +460,7 @@ export function AdminConsoleClient({
           <span className="inline-flex rounded-full bg-slate-900 px-3 py-1 text-xs font-bold uppercase tracking-wider text-orange-400">
             {role} Operations Console
           </span>
-          <h1 className="mt-2 text-3xl font-extrabold text-slate-900">
+          <h1 className="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900">
             Cohorts, Grading &amp; Revenue
           </h1>
         </div>
@@ -440,28 +476,36 @@ export function AdminConsoleClient({
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-stone-200 bg-white p-5">
-          <span className="text-xs font-semibold text-slate-500">Total Enrolments</span>
-          <div className="mt-1 text-2xl font-extrabold text-slate-900">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="rounded-2xl border border-stone-200 bg-white p-3.5 sm:p-5 min-w-0">
+          <span className="block text-[11px] sm:text-xs font-semibold text-slate-500 truncate">
+            Total Enrolments
+          </span>
+          <div className="mt-1 text-xl sm:text-2xl font-extrabold text-slate-900 tabular-nums">
             {enrolments.length}
           </div>
         </div>
-        <div className="rounded-2xl border border-stone-200 bg-white p-5">
-          <span className="text-xs font-semibold text-slate-500">Total Revenue</span>
-          <div className="mt-1 text-2xl font-extrabold text-orange-600">
+        <div className="rounded-2xl border border-stone-200 bg-white p-3.5 sm:p-5 min-w-0">
+          <span className="block text-[11px] sm:text-xs font-semibold text-slate-500 truncate">
+            Total Revenue
+          </span>
+          <div className="mt-1 text-lg sm:text-2xl font-extrabold text-orange-600 tabular-nums break-words">
             {formatInr(totalRevenueInr)}
           </div>
         </div>
-        <div className="rounded-2xl border border-stone-200 bg-white p-5">
-          <span className="text-xs font-semibold text-slate-500">Pending Reviews</span>
-          <div className="mt-1 text-2xl font-extrabold text-slate-900">
+        <div className="rounded-2xl border border-stone-200 bg-white p-3.5 sm:p-5 min-w-0">
+          <span className="block text-[11px] sm:text-xs font-semibold text-slate-500 truncate">
+            Pending Reviews
+          </span>
+          <div className="mt-1 text-xl sm:text-2xl font-extrabold text-slate-900 tabular-nums">
             {submissions.filter((s) => s.status === 'submitted').length}
           </div>
         </div>
-        <div className="rounded-2xl border border-stone-200 bg-white p-5">
-          <span className="text-xs font-semibold text-slate-500">Certified Learners</span>
-          <div className="mt-1 text-2xl font-extrabold text-emerald-600">
+        <div className="rounded-2xl border border-stone-200 bg-white p-3.5 sm:p-5 min-w-0">
+          <span className="block text-[11px] sm:text-xs font-semibold text-slate-500 truncate">
+            Certified Learners
+          </span>
+          <div className="mt-1 text-xl sm:text-2xl font-extrabold text-emerald-600 tabular-nums">
             {enrolments.filter((e) => e.pipeline_stage === 'certified').length}
           </div>
         </div>
@@ -635,7 +679,7 @@ export function AdminConsoleClient({
                   setGradePage(1);
                 },
                 options: [
-                  { value: 'all', label: 'All Statuses' },
+                  { value: 'all', label: 'All Status' },
                   { value: 'submitted', label: 'Submitted' },
                   { value: 'revision_requested', label: 'Revision Requested' },
                   { value: 'passed', label: 'Passed' },
@@ -684,16 +728,38 @@ export function AdminConsoleClient({
                       </a>
                     )}
                   </div>
-                  <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-bold capitalize shrink-0">
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold capitalize shrink-0 border ${
+                      sub.status === 'passed'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : sub.status === 'revision_requested'
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : sub.status === 'failed'
+                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                        : 'bg-sky-50 text-sky-700 border-sky-200'
+                    }`}
+                  >
                     {sub.status.replace('_', ' ')}
                   </span>
                 </div>
+                {sub.learner_notes && (
+                  <div className="rounded-lg bg-stone-50 border border-stone-200 px-3 py-2 text-xs text-slate-700">
+                    <span className="font-semibold text-slate-900">Learner Note:</span>{' '}
+                    {sub.learner_notes}
+                  </div>
+                )}
                 {sub.feedback && sub.feedback.length > 0 && (
                   <div className="space-y-1.5">
                     {sub.feedback.map((fb) => (
                       <div
                         key={fb.id}
-                        className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2"
+                        className={`rounded-lg border px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2 ${
+                          fb.action === 'passed'
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                            : fb.action === 'failed'
+                            ? 'bg-rose-50 border-rose-200 text-rose-900'
+                            : 'bg-amber-50 border-amber-200 text-amber-900'
+                        }`}
                       >
                         {editingFeedbackId === fb.id ? (
                           <div className="flex items-center gap-2 flex-1 min-w-0">
@@ -786,17 +852,33 @@ export function AdminConsoleClient({
                   />
                   <button
                     type="button"
+                    disabled={reviewLoading?.submissionId === sub.id}
                     onClick={() => handleReviewSubmission(sub.id, 'revision_requested')}
-                    className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                   >
-                    Request Revision
+                    {reviewLoading?.submissionId === sub.id &&
+                      reviewLoading.action === 'revision_requested' && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      )}
+                    {reviewLoading?.submissionId === sub.id &&
+                    reviewLoading.action === 'revision_requested'
+                      ? 'Requesting...'
+                      : 'Request Revision'}
                   </button>
                   <button
                     type="button"
+                    disabled={reviewLoading?.submissionId === sub.id}
                     onClick={() => handleReviewSubmission(sub.id, 'passed')}
-                    className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                   >
-                    Approve &amp; Pass
+                    {reviewLoading?.submissionId === sub.id &&
+                      reviewLoading.action === 'passed' && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      )}
+                    {reviewLoading?.submissionId === sub.id &&
+                    reviewLoading.action === 'passed'
+                      ? 'Approving...'
+                      : 'Approve & Pass'}
                   </button>
                 </div>
               </div>
@@ -818,10 +900,10 @@ export function AdminConsoleClient({
 
       {/* TAB 3: BULK CSV IMPORT, BATCH CERTIFICATES & ANNOUNCEMENTS */}
       {tab === 'bulk' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 lg:gap-8">
           <form
             onSubmit={handleBulkImport}
-            className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm space-y-4"
+            className="rounded-2xl border border-stone-200 bg-white p-4 sm:p-6 shadow-sm space-y-4 min-w-0"
           >
             <h2 className="text-lg font-bold text-slate-900">
               CSV Bulk Cohort Import &amp; Batch Certificates
@@ -868,24 +950,30 @@ export function AdminConsoleClient({
               <button
                 type="submit"
                 disabled={bulkLoading}
-                className="rounded-xl bg-orange-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-orange-700 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-orange-700 disabled:opacity-60 cursor-pointer"
               >
+                {bulkLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 {bulkLoading ? 'Importing...' : 'Run Server CSV Import'}
               </button>
               <button
                 type="button"
+                disabled={batchLoading}
                 onClick={handleBatchCertificates}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
               >
-                <Award className="h-4 w-4 text-orange-400" />
-                Batch Certificates ZIP
+                {batchLoading ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-orange-400" />
+                ) : (
+                  <Award className="h-4 w-4 text-orange-400" />
+                )}
+                {batchLoading ? 'Generating ZIP...' : 'Batch Certificates ZIP'}
               </button>
             </div>
           </form>
 
           <form
             onSubmit={handlePostAnnouncement}
-            className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm space-y-4"
+            className="rounded-2xl border border-stone-200 bg-white p-4 sm:p-6 shadow-sm space-y-4 min-w-0"
           >
             <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
               <Megaphone className="h-5 w-5 text-orange-600" />
@@ -920,10 +1008,15 @@ export function AdminConsoleClient({
             />
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold text-white cursor-pointer"
+              disabled={annLoading}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
             >
-              <Send className="h-3.5 w-3.5" />
-              Publish Announcement
+              {annLoading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Send className="h-3.5 w-3.5" />
+              )}
+              {annLoading ? 'Publishing...' : 'Publish Announcement'}
             </button>
           </form>
         </div>
@@ -1055,7 +1148,7 @@ export function AdminConsoleClient({
                 className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm"
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
                   Discount Type
@@ -1083,7 +1176,7 @@ export function AdminConsoleClient({
                 />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3 items-end">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
                   Usage Cap
@@ -1120,9 +1213,11 @@ export function AdminConsoleClient({
             </label>
             <button
               type="submit"
-              className="w-full rounded-xl bg-orange-600 py-2.5 text-xs font-bold text-white hover:bg-orange-700"
+              disabled={couponLoading}
+              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-orange-600 py-2.5 text-xs font-bold text-white hover:bg-orange-700 disabled:opacity-60"
             >
-              Create Coupon
+              {couponLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              {couponLoading ? 'Creating...' : 'Create Coupon'}
             </button>
           </form>
 

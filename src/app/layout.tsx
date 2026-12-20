@@ -37,9 +37,9 @@ export default function RootLayout({
       lang="en"
       className={`${jakarta.variable} ${inter.variable} ${jetbrains.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#FAF9F7] text-slate-900 font-sans selection:bg-orange-100 selection:text-orange-900">
+      <body className="min-h-full flex flex-col bg-[#FAF9F7] text-slate-900 font-sans selection:bg-orange-100 selection:text-orange-900 overflow-x-hidden">
         <Navbar />
-        <main className="flex-1">{children}</main>
+        <main className="flex-1 min-w-0">{children}</main>
         <footer className="border-t border-stone-200 bg-white pt-8 pb-12 sm:py-8 mt-16">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-sm text-slate-500">
             <div className="flex items-center gap-2.5 font-medium text-slate-800">

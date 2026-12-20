@@ -71,13 +71,21 @@ export async function POST(
       .select()
       .single();
 
-    // Re-evaluate completion gate & advance pipeline
+    // Re-evaluate completion gate & advance/revert pipeline
     const gate = await evaluateCompletionGate(submission.enrolment_id);
+    if (!gate.eligible) {
+      // If a revision was requested or submission failed, revoke any previously issued certificate
+      await admin
+        .from('certificates')
+        .delete()
+        .eq('enrolment_id', submission.enrolment_id);
+    }
     await admin
       .from('enrolments')
       .update({
         progress_pct: gate.progressPct,
         pipeline_stage: action === 'passed' ? 'assessed' : 'in_progress',
+        ...(gate.eligible ? {} : { completed_at: null }),
       })
       .eq('id', submission.enrolment_id);
 

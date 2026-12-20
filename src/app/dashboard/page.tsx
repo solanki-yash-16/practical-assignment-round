@@ -77,18 +77,18 @@ export default async function LearnerDashboardPage() {
     : { data: [] };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 space-y-10">
+    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-8 sm:space-y-10">
       {/* Account & Profile Status Header */}
-      <div className="rounded-3xl border border-stone-200 bg-white p-6 sm:p-8 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-        <div>
+      <div className="rounded-3xl border border-stone-200 bg-white p-4 sm:p-8 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-6">
+        <div className="min-w-0">
           <div className="inline-flex items-center gap-2 rounded-full bg-orange-50 px-3 py-1 text-xs font-semibold text-orange-700">
             <span className="h-2 w-2 rounded-full bg-orange-600" />
             {profile?.role?.toUpperCase() || 'LEARNER'} ACCOUNT · ACTIVE
           </div>
-          <h1 className="mt-3 text-2xl sm:text-3xl font-extrabold text-slate-900">
+          <h1 className="mt-3 text-xl sm:text-3xl font-extrabold text-slate-900 break-words">
             Welcome back, {profile?.full_name || user.email}
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-xs sm:text-sm text-slate-600 break-words">
             {user.email} · {(enrolments || []).length} enrolment(s) ·{' '}
             {(certificates || []).length} certificate(s) earned
           </p>
@@ -144,7 +144,7 @@ export default async function LearnerDashboardPage() {
               return (
                 <div
                   key={enrol.id}
-                  className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm flex flex-col justify-between gap-5"
+                  className="rounded-2xl border border-stone-200 bg-white p-4 sm:p-6 shadow-sm flex flex-col justify-between gap-5 min-w-0"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -324,7 +324,7 @@ export default async function LearnerDashboardPage() {
                   </div>
                   <div className="flex items-center gap-2">
                     <Link
-                      href={`/verify/${cert.verification_id}`}
+                      href={`/verify/${cert.verification_id}?from=dashboard`}
                       className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-slate-400"
                     >
                       Verify

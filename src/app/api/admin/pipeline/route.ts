@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { sendTransactionalEmail } from '@/lib/email';
 
 const uuidString = z
   .string()
@@ -98,6 +99,26 @@ export async function POST(req: Request) {
         .select()
         .single();
       if (error) throw error;
+
+      // Notify all enrolled learners in this cohort (deadline / announcement reminder)
+      const { data: cohortLearners } = await admin
+        .from('enrolments')
+        .select('profiles(email, full_name)')
+        .eq('cohort_id', data.cohortId);
+
+      for (const row of cohortLearners || []) {
+        const p = row.profiles as unknown as { email?: string; full_name?: string } | null;
+        if (p?.email) {
+          await sendTransactionalEmail({
+            to: p.email,
+            subject: `Cohort Update: ${data.title}`,
+            template: 'deadline_reminder',
+            html: `<p>Hi ${p.full_name || 'Learner'},</p><p><strong>${data.title}</strong></p><p>${data.body}</p>`,
+            payload: { cohortId: data.cohortId, announcementId: announcement.id },
+          });
+        }
+      }
+
       return NextResponse.json({ announcement }, { status: 201 });
     }
 

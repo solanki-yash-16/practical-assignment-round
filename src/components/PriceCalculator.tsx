@@ -454,7 +454,7 @@ export function PriceCalculator({
                 type="text"
                 value={corporateOrgName}
                 onChange={(e) => setCorporateOrgName(e.target.value)}
-                placeholder="e.g. Parsh Technologies Pvt Ltd"
+                placeholder="e.g. XYZ Technologies Pvt Ltd"
                 className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm focus:border-orange-500 focus:outline-none"
               />
             </div>

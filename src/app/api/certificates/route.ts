@@ -65,18 +65,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    // Check existing certificate
-    const { data: existing } = await admin
-      .from('certificates')
-      .select('*')
-      .eq('enrolment_id', enrolmentId)
-      .maybeSingle();
-
-    if (existing) {
-      return NextResponse.json({ certificate: existing });
-    }
-
-    // Enforce Completion Gate
+    // Always enforce Completion Gate before returning or issuing a certificate
     const gate = await evaluateCompletionGate(enrolmentId);
     if (!gate.eligible) {
       return NextResponse.json(
@@ -86,6 +75,17 @@ export async function POST(req: Request) {
         },
         { status: 409 }
       );
+    }
+
+    // Check existing certificate
+    const { data: existing } = await admin
+      .from('certificates')
+      .select('*')
+      .eq('enrolment_id', enrolmentId)
+      .maybeSingle();
+
+    if (existing) {
+      return NextResponse.json({ certificate: existing });
     }
 
     const profile = enrolment.profiles as { full_name: string; email: string };

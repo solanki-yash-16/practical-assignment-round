@@ -6,10 +6,15 @@ export const dynamic = 'force-dynamic';
 
 export default async function VerifyCertificateDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ from?: string }>;
 }) {
   const { id } = await params;
+  const { from } = await searchParams;
+  const backHref = from === 'dashboard' ? '/dashboard' : '/verify';
+  const backLabel = from === 'dashboard' ? 'Back to Dashboard' : 'Verify another ID';
   const decodedId = decodeURIComponent(id).trim().toUpperCase();
 
   const admin = createAdminSupabaseClient();
@@ -22,11 +27,11 @@ export default async function VerifyCertificateDetailPage({
   return (
     <div className="mx-auto max-w-2xl px-4 py-16">
       <Link
-        href="/verify"
+        href={backHref}
         className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-orange-600 mb-6"
       >
         <ArrowLeft className="h-4 w-4" />
-        Verify another ID
+        {backLabel}
       </Link>
 
       {cert ? (

@@ -18,7 +18,75 @@ import {
 } from 'lucide-react';
 import { CourseVideoPlayer } from '@/components/CourseVideoPlayer';
 import { toast } from 'sonner';
+import confetti from 'canvas-confetti';
 import type { ContentBlock, Submission } from '@/types/database';
+
+const HIGHLIGHT_TERMS_REGEX =
+  /(\*\*[^*]+\*\*|`[^`]+`|PDF\/ZIP\/PNG|PDF\/PNG|PDF, ZIP, PNG|GitHub repository link|GitHub repository URL|source bundle \(ZIP\)|\(v1, v2, \.\.\.\)|max 15 MB)/g;
+
+function renderInlineFormatted(text: string) {
+  const parts = text.split(HIGHLIGHT_TERMS_REGEX);
+  return parts.map((part, i) => {
+    if (!part) return null;
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return (
+        <strong key={i} className="font-bold text-slate-900">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith('`') && part.endsWith('`')) {
+      return (
+        <code
+          key={i}
+          className="rounded bg-stone-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-slate-900"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    if (
+      /^(PDF\/ZIP\/PNG|PDF\/PNG|PDF, ZIP, PNG|GitHub repository link|GitHub repository URL|source bundle \(ZIP\)|\(v1, v2, \.\.\.\)|max 15 MB)$/.test(
+        part
+      )
+    ) {
+      return (
+        <strong key={i} className="font-bold text-slate-900">
+          {part}
+        </strong>
+      );
+    }
+    return <span key={i}>{part}</span>;
+  });
+}
+
+function renderRichMarkdown(markdown: string) {
+  return markdown.split('\n').map((line, idx) => {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      return <div key={idx} className="h-2" />;
+    }
+    if (trimmed.startsWith('### ')) {
+      return (
+        <h3 key={idx} className="text-base font-bold text-slate-900 mt-3 mb-1">
+          {renderInlineFormatted(trimmed.slice(4))}
+        </h3>
+      );
+    }
+    if (trimmed.startsWith('## ')) {
+      return (
+        <h2 key={idx} className="text-lg font-extrabold text-slate-900 mt-4 mb-1.5">
+          {renderInlineFormatted(trimmed.slice(3))}
+        </h2>
+      );
+    }
+    return (
+      <p key={idx} className="text-sm leading-relaxed text-slate-700">
+        {renderInlineFormatted(line)}
+      </p>
+    );
+  });
+}
 
 export interface PlayerModuleBlock {
   sort_order: number;
@@ -106,6 +174,7 @@ export function LearningPlayer({
   const [submittingAssignment, setSubmittingAssignment] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [claimingCert, setClaimingCert] = useState(false);
+  const [markingComplete, setMarkingComplete] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [nowMs] = useState(() => Date.now());
 
@@ -142,7 +211,7 @@ export function LearningPlayer({
       resumePositionSeconds?: number;
       bookmarks?: Array<{ seconds: number; label: string; createdAt: string }>;
     }
-  ) {
+  ): Promise<boolean> {
     const res = await fetch('/api/progress', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -163,6 +232,59 @@ export function LearningPlayer({
           bookmarks: payload.bookmarks ?? prev[blockId]?.bookmarks ?? [],
         },
       }));
+      return true;
+    }
+    return false;
+  }
+
+  async function handleToggleComplete() {
+    if (!activeBlock || markingComplete) return;
+    const nextCompleted = !activeProgress?.is_completed;
+    setMarkingComplete(true);
+    try {
+      const ok = await saveProgress(activeBlock.id, {
+        isCompleted: nextCompleted,
+      });
+      if (!ok) {
+        toast.error('Failed to update lesson progress');
+        return;
+      }
+      if (nextCompleted) {
+        const currentIndex = allBlocks.findIndex(
+          (b) => b.block.id === activeBlock.id
+        );
+        const nextEntry = allBlocks.slice(currentIndex + 1).find((entry) => {
+          const baseDate = new Date(cohortStartDate || enrolledAt).getTime();
+          const unlockDate =
+            baseDate + entry.unlock_offset_days * 24 * 60 * 60 * 1000;
+          if (entry.unlock_offset_days > 0 && nowMs < unlockDate) {
+            return false;
+          }
+          if (
+            entry.prerequisite_block_id &&
+            entry.prerequisite_block_id !== activeBlock.id
+          ) {
+            const prereqDone =
+              progressMap[entry.prerequisite_block_id]?.is_completed ||
+              passedQuizIds.has(entry.prerequisite_block_id) ||
+              submissions.some(
+                (s) =>
+                  s.block_id === entry.prerequisite_block_id &&
+                  s.status === 'passed'
+              );
+            if (!prereqDone) return false;
+          }
+          return true;
+        });
+
+        if (nextEntry) {
+          setActiveBlockId(nextEntry.block.id);
+          setQuizResult(null);
+          setStatusMsg(null);
+        }
+      }
+    } finally {
+      setMarkingComplete(false);
     }
   }
 
@@ -247,6 +369,12 @@ export function LearningPlayer({
       }
       setCertId(data.certificate.verification_id);
       toast.success(`Certificate issued: ${data.certificate.verification_id}`);
+      confetti({
+        particleCount: 90,
+        spread: 70,
+        origin: { y: 0.6 },
+        colors: ['#EA580C', '#10B981', '#0F172A', '#F59E0B'],
+      });
     } finally {
       setClaimingCert(false);
     }
@@ -259,14 +387,14 @@ export function LearningPlayer({
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
       {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
+        <div className="flex flex-col items-start gap-2.5">
           <Link
             href="/dashboard"
             className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-orange-300"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Dashboard
+            My Courses
           </Link>
           <div>
             <h1 className="text-lg sm:text-xl font-extrabold text-slate-900">
@@ -403,19 +531,24 @@ export function LearningPlayer({
                 {activeBlock.type !== 'quiz' && activeBlock.type !== 'assignment' && (
                   <button
                     type="button"
-                    onClick={() =>
-                      saveProgress(activeBlock.id, {
-                        isCompleted: !activeProgress?.is_completed,
-                      })
-                    }
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                    disabled={markingComplete}
+                    onClick={handleToggleComplete}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                       activeProgress?.is_completed
                         ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                         : 'bg-orange-600 text-white hover:bg-orange-700'
                     }`}
                   >
-                    <CheckCircle2 className="h-4 w-4" />
-                    {activeProgress?.is_completed ? 'Completed' : 'Mark Complete'}
+                    {markingComplete ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="h-4 w-4" />
+                    )}
+                    {markingComplete
+                      ? 'Saving...'
+                      : activeProgress?.is_completed
+                      ? 'Completed'
+                      : 'Mark Complete'}
                   </button>
                 )}
               </div>
@@ -427,14 +560,16 @@ export function LearningPlayer({
                   videoUrl={activeBlock.video_url}
                   initialPositionSeconds={activeProgress?.resume_position_seconds || 0}
                   bookmarks={activeProgress?.bookmarks || []}
-                  onSaveProgress={(payload) => saveProgress(activeBlock.id, payload)}
+                  onSaveProgress={async (payload) => {
+                    await saveProgress(activeBlock.id, payload);
+                  }}
                 />
               )}
 
               {/* READING / BODY MARKDOWN */}
               {activeBlock.body_markdown && (
-                <div className="prose prose-slate max-w-none text-sm leading-relaxed whitespace-pre-line text-slate-700">
-                  {activeBlock.body_markdown}
+                <div className="space-y-1.5">
+                  {renderRichMarkdown(activeBlock.body_markdown)}
                 </div>
               )}
 
@@ -527,7 +662,8 @@ export function LearningPlayer({
                 <div className="space-y-6">
                   {activeBlock.assignment_prompt && (
                     <div className="rounded-xl bg-stone-50 border border-stone-200 p-4 text-sm text-slate-700">
-                      <strong>Brief:</strong> {activeBlock.assignment_prompt}
+                      <strong className="font-bold text-slate-900">Brief:</strong>{' '}
+                      {renderInlineFormatted(activeBlock.assignment_prompt)}
                     </div>
                   )}
 
@@ -540,7 +676,7 @@ export function LearningPlayer({
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-600 mb-1">
-                        Upload File (PDF, ZIP, PNG — max 15 MB)
+                        Upload File (<strong className="font-bold text-slate-900">PDF, ZIP, PNG</strong> — <strong className="font-bold text-slate-900">max 15 MB</strong>)
                       </label>
                       <input
                         type="file"
@@ -551,7 +687,7 @@ export function LearningPlayer({
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-600 mb-1">
-                        Or Paste Git Repository URL
+                        Or Paste <strong className="font-bold text-slate-900">Git Repository URL</strong>
                       </label>
                       <input
                         type="url"
@@ -600,16 +736,41 @@ export function LearningPlayer({
                             <span className="font-mono font-bold text-slate-900 break-all">
                               v{sub.version_number} · {sub.file_name || sub.repo_url}
                             </span>
-                            <span className="rounded-full bg-stone-100 px-2.5 py-0.5 font-bold capitalize text-slate-800">
+                            <span
+                              className={`rounded-full border px-2.5 py-0.5 font-bold capitalize ${
+                                sub.status === 'passed'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : sub.status === 'revision_requested'
+                                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                  : sub.status === 'failed'
+                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                  : 'bg-sky-50 text-sky-700 border-sky-200'
+                              }`}
+                            >
                               {sub.status.replace('_', ' ')}
                             </span>
                           </div>
+                          {sub.learner_notes && (
+                            <div className="rounded-lg bg-stone-50 border border-stone-200 px-3 py-2 text-slate-700">
+                              <span className="font-semibold text-slate-900">Your Note:</span>{' '}
+                              {sub.learner_notes}
+                            </div>
+                          )}
                           {sub.feedback.map((fb) => (
                             <div
                               key={fb.id}
-                              className="rounded-lg bg-amber-50 border border-amber-200 p-2.5 text-amber-900"
+                              className={`rounded-lg border p-2.5 ${
+                                fb.action === 'passed'
+                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                                  : fb.action === 'failed'
+                                  ? 'bg-rose-50 border-rose-200 text-rose-900'
+                                  : 'bg-amber-50 border-amber-200 text-amber-900'
+                              }`}
                             >
-                              <strong>Instructor Review ({fb.action}):</strong> {fb.comment}
+                              <strong>
+                                Instructor Review ({fb.action.replace('_', ' ')}):
+                              </strong>{' '}
+                              {fb.comment}
                             </div>
                           ))}
                         </div>
