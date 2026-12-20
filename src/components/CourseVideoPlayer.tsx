@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Bookmark, Captions, Check, Loader2, Pencil, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { formatDateDDMMYYYY } from '@/lib/date';
 
 export interface VideoBookmark {
   seconds: number;
@@ -397,13 +398,7 @@ export function CourseVideoPlayer({
                         </button>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <span className="text-[10px] text-orange-700/80 hidden sm:inline">
-                            {bm.createdAt
-                              ? new Date(bm.createdAt).toLocaleDateString('en-US', {
-                                  year: 'numeric',
-                                  month: 'short',
-                                  day: 'numeric',
-                                })
-                              : ''}
+                            {bm.createdAt ? formatDateDDMMYYYY(bm.createdAt) : ''}
                           </span>
                           {onSaveProgress && (
                             <>

@@ -1,4 +1,5 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { formatDatePdf } from '@/lib/date';
 
 export interface CertificatePdfInput {
   verificationId: string;
@@ -286,11 +287,7 @@ export async function generateCertificatePdf(
   });
 
   // Issue Date
-  const formattedDate = new Date(input.issuedAt).toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  });
+  const formattedDate = formatDatePdf(input.issuedAt);
   page.drawText(formattedDate, {
     x: 68,
     y: height - 156,
@@ -618,13 +615,7 @@ export async function generateInvoicePdf(input: InvoicePdfInput): Promise<Uint8A
     font: fontSans,
     color: muted,
   });
-  page.drawText(
-    new Date(input.issuedAt).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    }),
-    {
+  page.drawText(formatDatePdf(input.issuedAt), {
       x: 64 + fontSans.widthOfTextAtSize('Issued:', 9.5) + 6,
       y: height - 191,
       size: 9.5,

@@ -18,6 +18,7 @@ import {
   formatInr,
   type AddonKey,
 } from '@/lib/pricing';
+import { formatDateDDMMYYYY } from '@/lib/date';
 import { toast } from 'sonner';
 import type { Cohort, Course, DeliveryMode, Track } from '@/types/database';
 
@@ -447,7 +448,8 @@ export function PriceCalculator({
             >
               {courseCohorts.map((ch) => (
                 <option key={ch.id} value={ch.id}>
-                  {ch.name} · Starts {ch.start_date} ({ch.seat_cap - ch.seats_taken} seats left)
+                  {ch.name} · Starts {formatDateDDMMYYYY(ch.start_date)} (
+                  {ch.seat_cap - ch.seats_taken} seats left)
                 </option>
               ))}
             </select>

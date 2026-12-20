@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Award, CheckCircle2, Download, ShieldAlert, ArrowLeft } from 'lucide-react';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { formatDateDDMMYYYY } from '@/lib/date';
 
 export const dynamic = 'force-dynamic';
 
@@ -66,11 +67,7 @@ export default async function VerifyCertificateDetailPage({
             <div>
               <span className="text-xs text-slate-500 block">Issued On</span>
               <span className="font-bold text-slate-900">
-                {new Date(cert.issued_at).toLocaleDateString('en-US', {
-                  year: 'numeric',
-                  month: 'long',
-                  day: 'numeric',
-                })}
+                {formatDateDDMMYYYY(cert.issued_at)}
               </span>
             </div>
           </div>

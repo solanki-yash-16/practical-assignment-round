@@ -20,6 +20,7 @@ import { CourseVideoPlayer } from '@/components/CourseVideoPlayer';
 import { toast } from 'sonner';
 import confetti from 'canvas-confetti';
 import type { ContentBlock, Submission } from '@/types/database';
+import { formatDateDDMMYYYY } from '@/lib/date';
 
 const HIGHLIGHT_TERMS_REGEX =
   /(\*\*[^*]+\*\*|`[^`]+`|PDF\/ZIP\/PNG|PDF\/PNG|PDF, ZIP, PNG|GitHub repository link|GitHub repository URL|source bundle \(ZIP\)|\(v1, v2, \.\.\.\)|max 15 MB)/g;
@@ -187,7 +188,7 @@ export function LearningPlayer({
     const baseDate = new Date(cohortStartDate || enrolledAt).getTime();
     const unlockDate = baseDate + entry.unlock_offset_days * 24 * 60 * 60 * 1000;
     if (entry.unlock_offset_days > 0 && nowMs < unlockDate) {
-      return `Unlocks ${new Date(unlockDate).toLocaleDateString('en-GB')}`;
+      return `Unlocks ${formatDateDDMMYYYY(unlockDate)}`;
     }
     if (entry.prerequisite_block_id) {
       const prereqDone =

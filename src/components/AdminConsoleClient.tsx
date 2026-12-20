@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatInr } from '@/lib/pricing';
+import { formatDateDDMMYYYY } from '@/lib/date';
 import { toast as sonnerToast } from 'sonner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { DataTable } from '@/components/DataTable';
@@ -894,11 +895,7 @@ export function AdminConsoleClient({
                               {fb.comment}
                               <span className="ml-2 text-[10px] opacity-75">
                                 ·{' '}
-                                {new Date(fb.reviewed_at).toLocaleDateString('en-US', {
-                                  year: 'numeric',
-                                  month: 'short',
-                                  day: 'numeric',
-                                })}
+                                {formatDateDDMMYYYY(fb.reviewed_at)}
                               </span>
                             </div>
                             <div className="flex items-center gap-2 shrink-0">
@@ -1386,7 +1383,7 @@ export function AdminConsoleClient({
                       <div className="text-slate-500 mt-1">
                         {c.description || 'No description'} · Used {c.times_used}/{c.max_uses}
                         {c.expires_at
-                          ? ` · Expires ${new Date(c.expires_at).toLocaleDateString('en-GB')}`
+                          ? ` · Expires ${formatDateDDMMYYYY(c.expires_at)}`
                           : ''}
                       </div>
                     </div>

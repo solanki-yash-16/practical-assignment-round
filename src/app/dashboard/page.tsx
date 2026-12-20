@@ -18,6 +18,7 @@ import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 import { ProgressRing } from '@/components/ProgressRing';
 import { ReEnrolButton } from '@/components/ReEnrolButton';
 import { formatInr } from '@/lib/pricing';
+import { formatDateDDMMYYYY } from '@/lib/date';
 
 export const dynamic = 'force-dynamic';
 
@@ -270,7 +271,7 @@ export default async function LearnerDashboardPage() {
                       </div>
                       <div className="text-xs text-slate-500 mt-0.5">
                         {sub.file_name || sub.repo_url} ·{' '}
-                        {new Date(sub.submitted_at).toLocaleDateString('en-GB')}
+                        {formatDateDDMMYYYY(sub.submitted_at)}
                       </div>
                     </div>
                     <span
@@ -381,7 +382,7 @@ export default async function LearnerDashboardPage() {
                       {inv.invoice_number}
                     </div>
                     <div className="text-xs text-slate-500">
-                      {new Date(inv.issued_at).toLocaleDateString('en-GB')} ·{' '}
+                      {formatDateDDMMYYYY(inv.issued_at)} ·{' '}
                       {formatInr(inv.total_inr)} (Tax-inclusive)
                     </div>
                   </div>
@@ -442,7 +443,7 @@ export default async function LearnerDashboardPage() {
                   <p className="text-[11px] text-slate-500">
                     {c.is_single_use ? 'Single-use' : 'Campaign'}
                     {c.expires_at
-                      ? ` · Valid until ${new Date(c.expires_at).toLocaleDateString('en-GB')}`
+                      ? ` · Valid until ${formatDateDDMMYYYY(c.expires_at)}`
                       : ' · No expiry'}
                     {c.max_uses !== null
                       ? ` · ${Math.max(0, c.max_uses - c.times_used)} left`

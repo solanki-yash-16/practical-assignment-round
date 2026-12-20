@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { formatDateDDMMYYYY } from '@/lib/date';
 import { PriceCalculator } from '@/components/PriceCalculator';
 import { CourseVideoPlayer } from '@/components/CourseVideoPlayer';
 import { formatInr } from '@/lib/pricing';
@@ -208,7 +209,7 @@ export default async function TrackDetailPage({
                         >
                           <span className="font-semibold flex items-center gap-1.5">
                             <Calendar className="h-3.5 w-3.5 text-orange-600" />
-                            {ch.name} ({ch.start_date})
+                            {ch.name} ({formatDateDDMMYYYY(ch.start_date)})
                           </span>
                           <span className="inline-flex items-center gap-1 text-slate-500">
                             <Users className="h-3.5 w-3.5" />
