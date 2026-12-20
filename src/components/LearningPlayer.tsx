@@ -260,6 +260,9 @@ export function LearningPlayer({
         toast.error('Failed to update lesson progress');
         return;
       }
+      toast.success(
+        nextCompleted ? 'Lesson marked as completed.' : 'Lesson marked as incomplete.'
+      );
       if (nextCompleted) {
         const currentIndex = allBlocks.findIndex(
           (b) => b.block.id === activeBlock.id

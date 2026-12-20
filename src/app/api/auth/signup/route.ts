@@ -44,7 +44,10 @@ export async function POST(req: Request) {
       );
     }
 
-    return NextResponse.json({ userId: data.user.id }, { status: 201 });
+    return NextResponse.json(
+      { message: 'Account created successfully.', userId: data.user.id },
+      { status: 201 }
+    );
   } catch (err) {
     console.error('Signup API error:', err);
     return NextResponse.json(

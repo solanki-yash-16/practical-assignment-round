@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { Bookmark, Captions, Check, Pencil, Trash2, X } from 'lucide-react';
+import { Bookmark, Captions, Check, Loader2, Pencil, Trash2, X } from 'lucide-react';
+import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 
 export interface VideoBookmark {
@@ -79,6 +80,7 @@ export function CourseVideoPlayer({
   const [editingText, setEditingText] = useState('');
   const [pendingDeleteIdx, setPendingDeleteIdx] = useState<number | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [savingBookmark, setSavingBookmark] = useState(false);
 
   // Load & control YouTube IFrame Player API when videoUrl is a YouTube link
   useEffect(() => {
@@ -203,21 +205,27 @@ export function CourseVideoPlayer({
   }
 
   async function handleAddBookmark() {
-    if (!onSaveProgress) return;
-    const currentSeconds = youtubeId
-      ? Math.floor(ytPlayerRef.current?.getCurrentTime?.() || 0)
-      : Math.floor(htmlVideoRef.current?.currentTime || 0);
+    if (!onSaveProgress || savingBookmark) return;
+    setSavingBookmark(true);
+    try {
+      const currentSeconds = youtubeId
+        ? Math.floor(ytPlayerRef.current?.getCurrentTime?.() || 0)
+        : Math.floor(htmlVideoRef.current?.currentTime || 0);
 
-    const next: VideoBookmark[] = [
-      ...bookmarks,
-      {
-        seconds: currentSeconds,
-        label: bookmarkLabel.trim() || `Bookmark at ${formatVideoTime(currentSeconds)}`,
-        createdAt: new Date().toISOString(),
-      },
-    ];
-    setBookmarkLabel('');
-    await onSaveProgress({ bookmarks: next });
+      const next: VideoBookmark[] = [
+        ...bookmarks,
+        {
+          seconds: currentSeconds,
+          label: bookmarkLabel.trim() || `Bookmark at ${formatVideoTime(currentSeconds)}`,
+          createdAt: new Date().toISOString(),
+        },
+      ];
+      setBookmarkLabel('');
+      await onSaveProgress({ bookmarks: next });
+      toast.success('Bookmark saved.');
+    } finally {
+      setSavingBookmark(false);
+    }
   }
 
   async function handleSaveEditBookmark(index: number) {
@@ -230,6 +238,7 @@ export function CourseVideoPlayer({
     setEditingIdx(null);
     setEditingText('');
     await onSaveProgress({ bookmarks: next });
+    toast.success('Bookmark updated.');
   }
 
   async function handleConfirmDeleteBookmark() {
@@ -243,6 +252,7 @@ export function CourseVideoPlayer({
       }
       await onSaveProgress({ bookmarks: next });
       setPendingDeleteIdx(null);
+      toast.success('Bookmark deleted.');
     } finally {
       setDeleting(false);
     }
@@ -317,11 +327,16 @@ export function CourseVideoPlayer({
                 />
                 <button
                   type="button"
+                  disabled={savingBookmark}
                   onClick={handleAddBookmark}
-                  className="inline-flex items-center gap-1 shrink-0 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 shrink-0 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  <Bookmark className="h-3.5 w-3.5" />
-                  Save
+                  {savingBookmark ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Bookmark className="h-3.5 w-3.5" />
+                  )}
+                  {savingBookmark ? 'Saving...' : 'Save'}
                 </button>
               </div>
             )}

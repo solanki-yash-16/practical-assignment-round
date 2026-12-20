@@ -85,7 +85,7 @@ export async function POST(req: Request) {
       );
     }
 
-    return NextResponse.json({ coupon }, { status: 201 });
+    return NextResponse.json({ message: 'Coupon created successfully.', coupon }, { status: 201 });
   } catch (err) {
     console.error('Create coupon error:', err);
     return NextResponse.json({ error: 'Failed to create coupon' }, { status: 500 });
@@ -132,7 +132,7 @@ export async function PATCH(req: Request) {
       .single();
 
     if (error) throw error;
-    return NextResponse.json({ ok: true, coupon });
+    return NextResponse.json({ message: 'Coupon updated successfully.', ok: true, coupon });
   } catch (err) {
     console.error('Update coupon error:', err);
     return NextResponse.json({ error: 'Failed to update coupon' }, { status: 500 });
@@ -157,7 +157,7 @@ export async function DELETE(req: Request) {
       .eq('id', parsedId.data);
 
     if (error) throw error;
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ message: 'Coupon deleted successfully.', ok: true });
   } catch (err) {
     console.error('Delete coupon error:', err);
     return NextResponse.json({ error: 'Failed to delete coupon' }, { status: 500 });

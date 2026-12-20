@@ -85,7 +85,10 @@ export async function POST(req: Request) {
       .maybeSingle();
 
     if (existing) {
-      return NextResponse.json({ certificate: existing });
+      return NextResponse.json({
+        message: 'Certificate retrieved successfully.',
+        certificate: existing,
+      });
     }
 
     const profile = enrolment.profiles as { full_name: string; email: string };
@@ -139,7 +142,10 @@ export async function POST(req: Request) {
       payload: { verificationId, enrolmentId },
     });
 
-    return NextResponse.json({ certificate }, { status: 201 });
+    return NextResponse.json(
+      { message: 'Certificate issued successfully.', certificate },
+      { status: 201 }
+    );
   } catch (err) {
     console.error('Certificate issue error:', err);
     return NextResponse.json(

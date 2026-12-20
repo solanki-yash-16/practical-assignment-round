@@ -589,7 +589,7 @@ export async function generateInvoicePdf(input: InvoicePdfInput): Promise<Uint8A
     color: muted,
   });
   page.drawText(input.invoiceNumber, {
-    x: 116,
+    x: 64 + fontSans.widthOfTextAtSize('Invoice #:', 9.5) + 6,
     y: height - 158,
     size: 10,
     font: fontMono,
@@ -604,7 +604,7 @@ export async function generateInvoicePdf(input: InvoicePdfInput): Promise<Uint8A
     color: muted,
   });
   page.drawText(input.orderNumber, {
-    x: 116,
+    x: 64 + fontSans.widthOfTextAtSize('Order #:', 9.5) + 6,
     y: height - 175,
     size: 9.5,
     font: fontMono,
@@ -625,7 +625,7 @@ export async function generateInvoicePdf(input: InvoicePdfInput): Promise<Uint8A
       day: 'numeric',
     }),
     {
-      x: 116,
+      x: 64 + fontSans.widthOfTextAtSize('Issued:', 9.5) + 6,
       y: height - 191,
       size: 9.5,
       font: fontSansBold,

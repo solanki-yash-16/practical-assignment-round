@@ -63,7 +63,7 @@ export async function PATCH(
       return NextResponse.json({ error: 'Review not found' }, { status: 404 });
     }
 
-    return NextResponse.json({ feedback });
+    return NextResponse.json({ message: 'Review updated successfully.', feedback });
   } catch (err) {
     console.error('Edit feedback error:', err);
     return NextResponse.json({ error: 'Failed to update review' }, { status: 500 });
@@ -85,7 +85,7 @@ export async function DELETE(
       .eq('id', feedbackId);
 
     if (error) throw error;
-    return NextResponse.json({ deleted: true });
+    return NextResponse.json({ message: 'Review deleted successfully.', deleted: true });
   } catch (err) {
     console.error('Delete feedback error:', err);
     return NextResponse.json({ error: 'Failed to delete review' }, { status: 500 });

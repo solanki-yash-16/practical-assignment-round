@@ -14,6 +14,7 @@ import {
   Moon,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { toast } from 'sonner';
 import type { UserRole } from '@/types/database';
 
 export function Navbar() {
@@ -91,6 +92,7 @@ export function Navbar() {
     setUserEmail(null);
     setRole(null);
     setMenuOpen(false);
+    toast.success('Signed out successfully.');
     router.push('/login');
     router.refresh();
   }

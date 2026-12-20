@@ -125,7 +125,7 @@ export async function POST(req: Request) {
       .update({ last_block_id: blockId })
       .eq('id', enrolmentId);
 
-    return NextResponse.json({ submission }, { status: 201 });
+    return NextResponse.json({ message: 'Assignment submitted successfully.', submission }, { status: 201 });
   } catch (err) {
     console.error('Submission upload error:', err);
     return NextResponse.json(

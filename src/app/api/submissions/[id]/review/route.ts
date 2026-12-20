@@ -100,7 +100,7 @@ export async function POST(
       });
     }
 
-    return NextResponse.json({ submission, feedback, gate });
+    return NextResponse.json({ message: 'Submission review saved successfully.', submission, feedback, gate });
   } catch (err) {
     console.error('Submission review error:', err);
     return NextResponse.json({ error: 'Failed to review submission' }, { status: 500 });

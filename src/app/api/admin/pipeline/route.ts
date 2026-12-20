@@ -75,7 +75,7 @@ export async function POST(req: Request) {
         .update(updateObj)
         .eq('id', data.enrolmentId);
       if (error) throw error;
-      return NextResponse.json({ ok: true });
+      return NextResponse.json({ message: 'Pipeline stage updated successfully.', ok: true });
     }
 
     if (data.action === 'archive_cohort') {
@@ -84,7 +84,7 @@ export async function POST(req: Request) {
         .update({ is_archived: data.isArchived })
         .eq('id', data.cohortId);
       if (error) throw error;
-      return NextResponse.json({ ok: true });
+      return NextResponse.json({ message: 'Pipeline stage updated successfully.', ok: true });
     }
 
     if (data.action === 'post_announcement') {
@@ -119,7 +119,7 @@ export async function POST(req: Request) {
         }
       }
 
-      return NextResponse.json({ announcement }, { status: 201 });
+      return NextResponse.json({ message: 'Cohort announcement published successfully.', announcement }, { status: 201 });
     }
 
     return NextResponse.json({ ok: true });

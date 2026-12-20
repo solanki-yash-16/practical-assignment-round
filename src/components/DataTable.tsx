@@ -149,7 +149,7 @@ export function DataTable<T>({
             <button
               type="button"
               onClick={handleResetAll}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:border-orange-400 hover:text-orange-600 transition-colors shrink-0 cursor-pointer self-end sm:self-auto"
+              className="ml-auto inline-flex items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:border-orange-400 hover:text-orange-600 transition-colors shrink-0 cursor-pointer self-end sm:self-auto"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Reset
@@ -200,7 +200,7 @@ export function DataTable<T>({
               </tr>
             ) : (
               visibleRows.map((row) => (
-                <tr key={getRowKey(row)} className="hover:bg-stone-50/50">
+                <tr key={getRowKey(row)} className="hover:bg-orange-50/60 transition-colors">
                   {columns.map((col) => (
                     <td
                       key={col.key}

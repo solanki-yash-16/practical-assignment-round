@@ -6,6 +6,7 @@ import {
   Archive,
   Award,
   Check,
+  CheckCheck,
   CheckCircle2,
   Download,
   FileSpreadsheet,
@@ -1362,8 +1363,17 @@ export function AdminConsoleClient({
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
+                      {c.max_uses !== null && c.times_used >= c.max_uses && (
+                        <span
+                          title="Fully used (redemption limit reached)"
+                          aria-label="Fully used"
+                          className="inline-flex items-center justify-center rounded-lg border border-amber-200 bg-amber-50 p-1.5 text-amber-800 shrink-0"
+                        >
+                          <CheckCheck className="h-3.5 w-3.5" />
+                        </span>
+                      )}
                       {c.expires_at && new Date(c.expires_at).getTime() <= nowMs && (
-                        <span className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 font-bold text-rose-700">
+                        <span className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 font-bold text-rose-700 whitespace-nowrap">
                           Expired
                         </span>
                       )}

@@ -286,6 +286,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json(
       {
+        message: 'Enrolment and payment completed successfully.',
         order,
         invoice,
         enrolmentId,

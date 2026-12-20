@@ -111,7 +111,16 @@ export async function POST(req: Request) {
       }),
     ]);
 
-    return NextResponse.json({ progressPct: gate.progressPct, gate });
+    const message =
+      bookmarks !== undefined
+        ? 'Bookmarks updated successfully.'
+        : isCompleted === true
+        ? 'Lesson marked as completed.'
+        : isCompleted === false
+        ? 'Lesson marked as incomplete.'
+        : 'Progress saved successfully.';
+
+    return NextResponse.json({ message, progressPct: gate.progressPct, gate });
   } catch (err) {
     console.error('Progress API error:', err);
     return NextResponse.json({ error: 'Failed to save progress' }, { status: 500 });

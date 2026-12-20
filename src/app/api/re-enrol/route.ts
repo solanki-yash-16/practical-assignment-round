@@ -61,7 +61,11 @@ export async function POST(req: Request) {
     const { data: existing } = await existingQuery.maybeSingle();
 
     if (existing) {
-      return NextResponse.json({ enrolmentId: existing.id, alreadyEnrolled: true });
+      return NextResponse.json({
+        message: 'Already enrolled in target cohort.',
+        enrolmentId: existing.id,
+        alreadyEnrolled: true,
+      });
     }
 
     const { data: created, error } = await admin
@@ -80,7 +84,11 @@ export async function POST(req: Request) {
     if (error) throw error;
 
     return NextResponse.json(
-      { enrolmentId: created.id, alreadyEnrolled: false },
+      {
+        message: 'Re-enrolment completed successfully.',
+        enrolmentId: created.id,
+        alreadyEnrolled: false,
+      },
       { status: 201 }
     );
   } catch (err) {

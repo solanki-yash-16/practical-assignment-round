@@ -86,7 +86,10 @@ export async function POST(req: Request) {
       );
     }
 
-    return NextResponse.json({ breakdown });
+    return NextResponse.json({
+      message: 'Pricing calculated successfully.',
+      breakdown,
+    });
   } catch (err) {
     console.error('Pricing API error:', err);
     return NextResponse.json({ error: 'Failed to calculate pricing' }, { status: 500 });
