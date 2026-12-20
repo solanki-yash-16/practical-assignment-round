@@ -42,6 +42,47 @@ A full-stack, transactional cohort-based and self-paced learning platform built 
 
 ---
 
+## Role-Wise Features & End-to-End Flows
+
+### 1. Public Visitor (Unauthenticated)
+- **Browse 6 Learning Tracks (`/`)**: View Web Development, Data & AI, Design, Product Management, Cloud & DevOps, and Career Skills.
+- **Track Details & Sample Previews (`/tracks/[slug]`)**: Inspect syllabus modules, cohort schedules/seat counts, and preview sample lessons (`is_preview = true`).
+- **Live Price Calculator (`/#calculator`)**: Select track, course, delivery mode (`Live Cohort`, `Self-Paced`, `Corporate`), seats (capped at remaining cohort seats), optional add-ons, and coupon codes with live volume/early-bird discounts and 18% GST calculation.
+- **Public Certificate Verification (`/verify`, `/verify/[id]`)**: Verify any certificate's authenticity by ID (`PTL-YYYY-XXXXXX`).
+
+### 2. Registered Learner (`learner`)
+- **Transactional Checkout**: Complete enrolment via **Razorpay** (UPI / Card in Test Mode with HMAC-SHA256 signature verification) or **Instant Test** fallback. Enrols the learner, decrements cohort `seats_taken`, generates a GST invoice, and sends a confirmation email.
+- **Learner Dashboard (`/dashboard`)**: View active courses with progress rings, upcoming live sessions & cohort announcements, assignment version status (`dd/mm/yyyy`), earned certificates (Verify & PDF download), downloadable GST Tax Invoice PDFs, **Active Coupons & Offers** (1-click **Use Coupon →**), and **1-click Re-enrol** into the next course level or cohort.
+- **Learning Player (`/learn/[enrolmentId]`)**:
+  - **Video Player**: Track-matched YouTube IFrame player with playback speed (`0.75x`–`2x`), live captions (`CC`), resume-where-you-left-off, and timestamped bookmarks (`mm:ss` with edit/delete).
+  - **Reading / Code Lessons**: Rich markdown & copyable code snippets; clicking **Mark Complete** saves progress and auto-advances to the next unlocked lesson.
+  - **Drip Rules**: Lessons unlock by cohort start date offset or prior lesson completion.
+  - **Auto-Graded Quizzes**: Instant scoring with configurable passing threshold.
+  - **Versioned Assignments**: Upload `PDF`, `ZIP`, or `PNG` (up to 15 MB, sanitized Supabase Storage keys) or paste a Git repository URL + reviewer notes; resubmissions auto-increment (`v1`, `v2`, ...).
+  - **Completion Gate & Certificates**: **Claim Certificate** unlocks only when all required lessons, quizzes, and the **latest** assignment version are passed (triggers `canvas-confetti` + issues verifiable PDF).
+
+### 3. Instructor (`instructor`)
+- **Operations Console (`/admin` / `/instructor`)**:
+  - **Learner Pipeline**: Searchable, filterable, sortable, paginated learner table with readiness flags (`Paid`, `At-Risk`) and pipeline stage advancement (`Enquiry` → `Certified`).
+  - **Grading Queue**: Inspect learner submissions & notes, edit/delete feedback comments, **Request Revision** (automatically revokes any prior certificate until re-approved), or **Approve & Pass** (triggers grading email).
+  - **Cohort Announcements**: Publish announcements to a cohort and email all enrolled learners.
+  - **CSV Export**: Export cohort/learner reports as CSV with `dd/mm/yyyy, hh:mm:ss IST` timestamps.
+
+### 4. Administrator (`admin`)
+- Everything an Instructor can do, plus:
+  - **CSV Bulk Import & Batch Certificates**: Server-side bulk enrolment from CSV (`email,full_name`) creating accounts/enrolments + welcome emails, and batch ZIP certificate export grouped as `CohortID_Track_Date_Output`.
+  - **Analytics & Archive**: Track-level enrolment, revenue, avg progress, and certified counts, plus Cohort Archive / Restore management.
+  - **Coupons Management**: Create, edit (via left-side form), toggle (`Active`/`Disabled`), or delete (`ConfirmDialog`) single-use or campaign coupons with expiry and usage caps.
+
+---
+
+## Integrations (Payment Gateway & Email)
+
+- **Payment Gateway — Razorpay**: Uses Razorpay Orders API (`/api/razorpay/order`) and server-side HMAC-SHA256 signature verification (`/api/checkout`) in Test Mode, with an **Instant Test** option for local/demo verification without live charges.
+- **Email Notifications — Resend (`https://resend.com/`)**: Transactional emails (`src/lib/email.ts`) are sent via [Resend](https://resend.com/) for **enrolment confirmation**, **cohort announcements / deadline reminders**, **assignment grading feedback**, and **certificate issuance**, and recorded in the `email_logs` table. *(Note: While using Resend's sandbox sender `onboarding@resend.dev`, Resend delivers only to the verified Resend account email unless a custom domain is verified in Resend.)*
+
+---
+
 ## Setup & Deployment
 
 1. **Install dependencies:**

@@ -120,6 +120,11 @@ export async function POST(req: Request) {
 
     if (insertErr) throw insertErr;
 
+    await admin
+      .from('enrolments')
+      .update({ last_block_id: blockId })
+      .eq('id', enrolmentId);
+
     return NextResponse.json({ submission }, { status: 201 });
   } catch (err) {
     console.error('Submission upload error:', err);

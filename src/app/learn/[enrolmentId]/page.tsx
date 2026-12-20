@@ -7,10 +7,13 @@ export const dynamic = 'force-dynamic';
 
 export default async function LearnCoursePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ enrolmentId: string }>;
+  searchParams: Promise<{ lesson?: string }>;
 }) {
   const { enrolmentId } = await params;
+  const { lesson } = await searchParams;
   const supabase = await createServerSupabaseClient();
 
   const {
@@ -125,7 +128,7 @@ export default async function LearnCoursePage({
       enrolledAt={enrolment.enrolled_at}
       cohortStartDate={cohort?.start_date || null}
       initialProgressPct={enrolment.progress_pct}
-      initialBlockId={enrolment.last_block_id}
+      initialBlockId={lesson || enrolment.last_block_id}
       modules={modules}
       progressMap={progressMap}
       passedQuizIds={passedQuizIds}

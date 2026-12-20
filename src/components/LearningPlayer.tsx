@@ -237,6 +237,17 @@ export function LearningPlayer({
     return false;
   }
 
+  function selectBlock(blockId: string) {
+    setActiveBlockId(blockId);
+    setQuizResult(null);
+    setStatusMsg(null);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('lesson', blockId);
+      window.history.replaceState(null, '', url.toString());
+    }
+  }
+
   async function handleToggleComplete() {
     if (!activeBlock || markingComplete) return;
     const nextCompleted = !activeProgress?.is_completed;
@@ -278,9 +289,7 @@ export function LearningPlayer({
         });
 
         if (nextEntry) {
-          setActiveBlockId(nextEntry.block.id);
-          setQuizResult(null);
-          setStatusMsg(null);
+          selectBlock(nextEntry.block.id);
         }
       }
     } finally {
@@ -473,11 +482,7 @@ export function LearningPlayer({
                       key={blk.id}
                       type="button"
                       disabled={Boolean(lockReason)}
-                      onClick={() => {
-                        setActiveBlockId(blk.id);
-                        setQuizResult(null);
-                        setStatusMsg(null);
-                      }}
+                      onClick={() => selectBlock(blk.id)}
                       className={`w-full flex items-start gap-3 rounded-xl p-3 text-left transition-all ${
                         isActive
                           ? 'bg-orange-50 border border-orange-300'

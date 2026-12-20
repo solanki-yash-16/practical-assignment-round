@@ -266,13 +266,13 @@ export async function POST(req: Request) {
 
       if (enrolErr) throw enrolErr;
       enrolmentId = enrolment.id;
+    }
 
-      if (cohort) {
-        await admin
-          .from('cohorts')
-          .update({ seats_taken: cohort.seats_taken + seats })
-          .eq('id', cohort.id);
-      }
+    if (cohort) {
+      await admin
+        .from('cohorts')
+        .update({ seats_taken: cohort.seats_taken + seats })
+        .eq('id', cohort.id);
     }
 
     // 5. Send welcome email notification
