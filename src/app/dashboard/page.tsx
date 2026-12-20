@@ -234,7 +234,7 @@ export default async function LearnerDashboardPage() {
               No assignments submitted yet. Open your course player to submit v1.
             </p>
           ) : (
-            <div className="space-y-3">
+            <div className="max-h-72 overflow-y-auto pr-1 space-y-3">
               {submissions.map((sub) => {
                 const blk = sub.content_blocks as unknown as { title?: string } | null;
                 return (
@@ -283,7 +283,7 @@ export default async function LearnerDashboardPage() {
               No announcements posted for your cohorts yet.
             </p>
           ) : (
-            <div className="space-y-3">
+            <div className="max-h-72 overflow-y-auto pr-1 space-y-3">
               {announcements.map((a) => (
                 <div key={a.id} className="rounded-xl bg-stone-50 border border-stone-200 p-3.5">
                   <div className="text-sm font-bold text-slate-900">{a.title}</div>
@@ -307,7 +307,7 @@ export default async function LearnerDashboardPage() {
               Complete all required lessons, quizzes, and assignments to unlock your verifiable PDF certificate.
             </p>
           ) : (
-            <div className="space-y-3">
+            <div className="max-h-72 overflow-y-auto pr-1 space-y-3">
               {certificates.map((cert) => (
                 <div
                   key={cert.id}
@@ -351,7 +351,7 @@ export default async function LearnerDashboardPage() {
           {!invoices || invoices.length === 0 ? (
             <p className="text-sm text-slate-500">No invoices available yet.</p>
           ) : (
-            <div className="space-y-3">
+            <div className="max-h-72 overflow-y-auto pr-1 space-y-3">
               {invoices.map((inv) => (
                 <div
                   key={inv.id}

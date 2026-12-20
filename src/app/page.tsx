@@ -12,6 +12,7 @@ import {
   PlayCircle,
 } from 'lucide-react';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 import { PriceCalculator } from '@/components/PriceCalculator';
 import { ProjectShowcase } from '@/components/ProjectShowcase';
 import type { Cohort, Course, LearnerProject, Track } from '@/types/database';
@@ -32,15 +33,27 @@ export default async function HomePage() {
   let courses: Course[] = [];
   let cohorts: Cohort[] = [];
   let projects: LearnerProject[] = [];
+  let publicCoupons: Array<{
+    code: string;
+    discount_type: 'percent' | 'fixed';
+    discount_value: number;
+  }> = [];
   let envMissing = false;
 
   try {
     const supabase = await createServerSupabaseClient();
-    const [tracksRes, coursesRes, cohortsRes, projectsRes] = await Promise.all([
+    const admin = createAdminSupabaseClient();
+    const [tracksRes, coursesRes, cohortsRes, projectsRes, couponsRes] = await Promise.all([
       supabase.from('tracks').select('*').eq('is_active', true).order('sort_order'),
       supabase.from('courses').select('*').eq('is_published', true),
       supabase.from('cohorts').select('*').order('start_date'),
       supabase.from('learner_projects').select('*'),
+      admin
+        .from('coupons')
+        .select('code, discount_type, discount_value')
+        .eq('is_active', true)
+        .eq('is_single_use', false)
+        .limit(6),
     ]);
     if (tracksRes.error) {
       envMissing = true;
@@ -49,6 +62,7 @@ export default async function HomePage() {
     courses = (coursesRes.data || []) as Course[];
     cohorts = (cohortsRes.data || []) as Cohort[];
     projects = (projectsRes.data || []) as LearnerProject[];
+    publicCoupons = (couponsRes.data || []) as typeof publicCoupons;
   } catch {
     envMissing = true;
   }
@@ -143,6 +157,11 @@ export default async function HomePage() {
           </p>
         </div>
 
+        {tracks.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-10 text-center text-sm text-slate-500">
+            No learning tracks found. Run <code>supabase/seed.sql</code> to populate the 6 tracks.
+          </div>
+        ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {tracks.map((track) => {
             const Icon = TRACK_ICONS[track.icon_name] || Code2;
@@ -197,6 +216,7 @@ export default async function HomePage() {
             );
           })}
         </div>
+        )}
       </section>
 
       {/* Live Price Calculator */}
@@ -209,7 +229,12 @@ export default async function HomePage() {
             Live Enrolment &amp; Seat Calculator
           </h2>
         </div>
-        <PriceCalculator tracks={tracks} courses={courses} cohorts={cohorts} />
+        <PriceCalculator
+          tracks={tracks}
+          courses={courses}
+          cohorts={cohorts}
+          publicCoupons={publicCoupons}
+        />
       </section>
 
       {/* Learner Project Showcase */}

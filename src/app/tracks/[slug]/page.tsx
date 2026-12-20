@@ -10,6 +10,7 @@ import {
   Users,
 } from 'lucide-react';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 import { PriceCalculator } from '@/components/PriceCalculator';
 import { CourseVideoPlayer } from '@/components/CourseVideoPlayer';
 import { formatInr } from '@/lib/pricing';
@@ -32,7 +33,8 @@ export default async function TrackDetailPage({
 
   if (!track) notFound();
 
-  const [{ data: courses }, { data: allCourses }, { data: cohorts }, { data: allModules }] =
+  const admin = createAdminSupabaseClient();
+  const [{ data: courses }, { data: allCourses }, { data: cohorts }, { data: allModules }, { data: couponsData }] =
     await Promise.all([
       supabase.from('courses').select('*').eq('track_id', track.id).eq('is_published', true),
       supabase.from('courses').select('*').eq('is_published', true),
@@ -41,6 +43,12 @@ export default async function TrackDetailPage({
         .from('modules')
         .select('id, course_id, title, sort_order, module_blocks(sort_order, content_blocks:content_blocks!module_blocks_block_id_fkey(*))')
         .order('sort_order'),
+      admin
+        .from('coupons')
+        .select('code, discount_type, discount_value')
+        .eq('is_active', true)
+        .eq('is_single_use', false)
+        .limit(6),
     ]);
 
   const trackCourses = (courses || []) as Course[];
@@ -99,6 +107,11 @@ export default async function TrackDetailPage({
         <h2 className="text-2xl font-bold text-slate-900">
           Programs &amp; Upcoming Cohorts
         </h2>
+        {trackCourses.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-8 text-center text-sm text-slate-500">
+            No published programs found in this track yet.
+          </div>
+        ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {trackCourses.map((course) => {
             const courseCohorts = typedCohorts.filter((c) => c.course_id === course.id);
@@ -230,6 +243,7 @@ export default async function TrackDetailPage({
             );
           })}
         </div>
+        )}
       </section>
 
       {/* Public Sample Lesson Preview */}
@@ -299,6 +313,13 @@ export default async function TrackDetailPage({
           courses={(allCourses || []) as Course[]}
           cohorts={typedCohorts}
           initialTrackSlug={track.slug}
+          publicCoupons={
+            (couponsData || []) as Array<{
+              code: string;
+              discount_type: 'percent' | 'fixed';
+              discount_value: number;
+            }>
+          }
         />
       </section>
     </div>

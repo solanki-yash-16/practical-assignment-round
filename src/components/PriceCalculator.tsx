@@ -26,6 +26,11 @@ interface PriceCalculatorProps {
   courses: Course[];
   cohorts: Cohort[];
   initialTrackSlug?: string;
+  publicCoupons?: Array<{
+    code: string;
+    discount_type: 'percent' | 'fixed';
+    discount_value: number;
+  }>;
 }
 
 export function PriceCalculator({
@@ -33,6 +38,7 @@ export function PriceCalculator({
   courses,
   cohorts,
   initialTrackSlug,
+  publicCoupons = [],
 }: PriceCalculatorProps) {
   const router = useRouter();
 
@@ -545,6 +551,27 @@ export function PriceCalculator({
             <p className="mt-1.5 text-xs text-emerald-400">
               Coupon {appliedCouponCode} applied!
             </p>
+          )}
+          {publicCoupons.length > 0 && (
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {publicCoupons.map((c) => (
+                <button
+                  key={c.code}
+                  type="button"
+                  onClick={() => {
+                    setCouponInput(c.code);
+                    applyCoupon(c.code);
+                  }}
+                  className="rounded-md border border-white/15 bg-white/5 px-2 py-0.5 text-[11px] font-mono text-orange-300 hover:bg-white/15 transition-colors"
+                >
+                  {c.code} (
+                  {c.discount_type === 'percent'
+                    ? `${c.discount_value}%`
+                    : formatInr(c.discount_value)}
+                  )
+                </button>
+              ))}
+            </div>
           )}
         </div>
 

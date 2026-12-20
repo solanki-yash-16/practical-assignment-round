@@ -8,7 +8,7 @@ import {
   type AdminSubmissionRow,
   type TrackAnalyticsRow,
 } from '@/components/AdminConsoleClient';
-import type { PipelineStage } from '@/types/database';
+import type { Coupon, PipelineStage } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,6 +37,7 @@ export default async function AdminPage() {
     { data: rawCohorts },
     { data: rawTracks },
     { data: rawOrders },
+    { data: rawCoupons },
   ] = await Promise.all([
     admin
       .from('enrolments')
@@ -66,6 +67,9 @@ export default async function AdminPage() {
       .order('start_date', { ascending: false }),
     admin.from('tracks').select('id, name').order('sort_order'),
     admin.from('orders').select('total_inr, status, courses(tracks(name))').eq('status', 'paid'),
+    actor.role === 'admin'
+      ? admin.from('coupons').select('*').order('created_at', { ascending: false })
+      : Promise.resolve({ data: [] }),
   ]);
 
   const enrolments: AdminEnrolmentRow[] = (rawEnrolments || []).map((e) => {
@@ -170,6 +174,7 @@ export default async function AdminPage() {
       cohorts={cohorts}
       analytics={analytics}
       totalRevenueInr={totalRevenueInr}
+      coupons={(rawCoupons || []) as Coupon[]}
     />
   );
 }
