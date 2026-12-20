@@ -523,7 +523,7 @@ export function PriceCalculator({
                   onClick={() => toggleAddon(addon.key)}
                   className={`w-full flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border p-3.5 text-left transition-all ${
                     checked
-                      ? 'border-orange-600 bg-orange-50/50'
+                      ? 'border-orange-600 bg-orange-50/70 ring-1 ring-orange-600'
                       : 'border-stone-200 hover:border-stone-300'
                   }`}
                 >
