@@ -50,13 +50,15 @@ export async function POST(req: Request) {
       cohortId = openCohort?.id || null;
     }
 
-    const { data: existing } = await admin
+    let existingQuery = admin
       .from('enrolments')
       .select('id')
       .eq('user_id', user.id)
-      .eq('course_id', targetCourseId)
-      .is('cohort_id', cohortId)
-      .maybeSingle();
+      .eq('course_id', targetCourseId);
+    existingQuery = cohortId
+      ? existingQuery.eq('cohort_id', cohortId)
+      : existingQuery.is('cohort_id', null);
+    const { data: existing } = await existingQuery.maybeSingle();
 
     if (existing) {
       return NextResponse.json({ enrolmentId: existing.id, alreadyEnrolled: true });

@@ -238,13 +238,15 @@ export async function POST(req: Request) {
       .single();
 
     // 4. Create or retrieve enrolment
-    const { data: existingEnrolment } = await admin
+    let existingEnrolQuery = admin
       .from('enrolments')
       .select('id')
       .eq('user_id', user.id)
-      .eq('course_id', course.id)
-      .is('cohort_id', cohort?.id || null)
-      .maybeSingle();
+      .eq('course_id', course.id);
+    existingEnrolQuery = cohort?.id
+      ? existingEnrolQuery.eq('cohort_id', cohort.id)
+      : existingEnrolQuery.is('cohort_id', null);
+    const { data: existingEnrolment } = await existingEnrolQuery.maybeSingle();
 
     let enrolmentId = existingEnrolment?.id;
     if (!enrolmentId) {

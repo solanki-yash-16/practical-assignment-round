@@ -70,10 +70,20 @@ A full-stack, transactional cohort-based and self-paced learning platform built 
 
 ## Testing & Verification
 
-- **Coupons:** `PTLEARN10` (10% off), `FOUNDER2000` (₹2,000 off), `SOLO15` (single-use 15% off).
-- **Roles:** Sign up at `/login` (defaults to `learner`). Promote test staff accounts in Supabase SQL Editor:
-  ```sql
-  update public.profiles set role = 'instructor' where email = 'instructor@ptlearn.dev';
-  update public.profiles set role = 'admin' where email = 'admin@ptlearn.dev';
-  ```
-- **Checks:** Run `npx tsc --noEmit` and `npm run lint` to verify TypeScript and ESLint pass with zero errors.
+### Test Credentials (PRD Section 15)
+
+| Role | Email | Password | Access |
+| :--- | :--- | :--- | :--- |
+| **Learner** | `yash@gmail.com` *(or sign up any account at `/login`)* | `Learner@123` *(your registered password)* | `/dashboard`, `/learn/[enrolmentId]`, `/verify` |
+| **Instructor** | `instructor@ptlearn.dev` | `Instructor@123` | `/admin` (assigned cohorts, grading, announcements) |
+| **Admin** | `admin@ptlearn.dev` | `Admin@123` | `/admin` (all cohorts, users, coupons, CSV import, reports) |
+
+> **Setting up Instructor / Admin accounts on a fresh Supabase project:**  
+> Sign up `instructor@ptlearn.dev` and `admin@ptlearn.dev` at `/login` with the passwords above, then promote their roles in the Supabase SQL Editor:
+> ```sql
+> update public.profiles set role = 'instructor' where email = 'instructor@ptlearn.dev';
+> update public.profiles set role = 'admin' where email = 'admin@ptlearn.dev';
+> ```
+
+- **Coupons:** `PTLEARN10` (10% off), `FOUNDER2000` (₹2,000 off), `SOLO15` (single-use 15% off), `TEST` (40% off).
+- **Checks:** Run `npx tsc --noEmit`, `npm run lint`, and `npm run build` to verify TypeScript, ESLint, and the production build pass with zero errors.

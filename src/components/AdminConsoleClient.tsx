@@ -134,7 +134,7 @@ export function AdminConsoleClient({
 
   // Bulk CSV & Announcements
   const [bulkCohortId, setBulkCohortId] = useState(cohorts[0]?.id || '');
-  const [csvText, setCsvText] = useState('email,full_name\nriya.demo@ptlearn.dev,Riya Demo');
+  const [csvText, setCsvText] = useState('');
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [bulkLoading, setBulkLoading] = useState(false);
 
@@ -943,7 +943,8 @@ export function AdminConsoleClient({
                 rows={4}
                 value={csvText}
                 onChange={(e) => setCsvText(e.target.value)}
-                className="w-full rounded-xl border border-stone-300 p-3 font-mono text-xs"
+                placeholder={'email,full_name\nlearner1@example.com,Aarav Patel\nlearner2@example.com,Diya Sharma'}
+                className="w-full rounded-xl border border-stone-300 p-3 font-mono text-xs placeholder:text-slate-400"
               />
             </div>
             <div className="flex flex-wrap gap-3">

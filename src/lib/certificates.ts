@@ -739,19 +739,19 @@ export async function generateInvoicePdf(input: InvoicePdfInput): Promise<Uint8A
   });
 
   // Tax & Payment Compliance Note Box (fills space cleanly below Total)
-  const noteTop = y - 48;
+  const noteTop = y - 54;
   page.drawRectangle({
     x: 48,
-    y: noteTop - 52,
+    y: noteTop - 62,
     width: width - 96,
-    height: 52,
+    height: 62,
     color: rgb(0.975, 0.976, 0.98),
     borderColor: rgb(0.86, 0.87, 0.9),
     borderWidth: 0.8,
   });
   page.drawText('PAYMENT & TAX COMPLIANCE NOTES', {
     x: 64,
-    y: noteTop - 16,
+    y: noteTop - 18,
     size: 8,
     font: fontSansBold,
     color: muted,
@@ -760,7 +760,7 @@ export async function generateInvoicePdf(input: InvoicePdfInput): Promise<Uint8A
     `Status: Paid & Cleared (${input.orderNumber}) · Tax Treatment: 18% GST included in total payable.`,
     {
       x: 64,
-      y: noteTop - 31,
+      y: noteTop - 35,
       size: 9,
       font: fontSans,
       color: ink,
@@ -770,15 +770,15 @@ export async function generateInvoicePdf(input: InvoicePdfInput): Promise<Uint8A
     'This official receipt is valid for accounting, reimbursement, and corporate tax export.',
     {
       x: 64,
-      y: noteTop - 44,
+      y: noteTop - 50,
       size: 8.5,
       font: fontSans,
       color: muted,
     }
   );
 
-  // Position Signature & Seal cleanly below notes (never huge whitespace)
-  const footerTop = Math.max(145, noteTop - 95);
+  // Anchor Signature & Seal cleanly at the bottom of the invoice page
+  const footerTop = Math.min(108, Math.max(92, noteTop - 135));
   const sigSvgOffset = 714 - (height - footerTop);
 
   page.drawSvgPath(

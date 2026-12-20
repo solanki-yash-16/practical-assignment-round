@@ -223,7 +223,7 @@ function LoginForm() {
                   Full Name
                 </label>
                 <div className="relative">
-                  <User className="h-4 w-4 text-slate-400 absolute left-3.5 top-3" />
+                  <User className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     name="signup-fullname"
@@ -243,7 +243,7 @@ function LoginForm() {
                 Email Address
               </label>
               <div className="relative">
-                <Mail className="h-4 w-4 text-slate-400 absolute left-3.5 top-3" />
+                <Mail className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="email"
                   name={`${mode}-email`}
@@ -262,7 +262,7 @@ function LoginForm() {
                 Password
               </label>
               <div className="relative">
-                <Lock className="h-4 w-4 text-slate-400 absolute left-3.5 top-3" />
+                <Lock className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type={showPassword ? 'text' : 'password'}
                   name={`${mode}-password`}
@@ -278,7 +278,7 @@ function LoginForm() {
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
                 >
                   {showPassword ? (
                     <EyeOff className="h-4 w-4" />
@@ -311,16 +311,13 @@ function LoginForm() {
             </button>
           </form>
 
-          <div className="mt-6 pt-5 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-            <span>Just exploring?</span>
-            <div className="flex items-center gap-4 font-semibold text-orange-600">
-              <Link href="/#tracks" className="hover:underline">
-                Browse 6 Tracks
-              </Link>
-              <Link href="/#calculator" className="hover:underline">
-                Price Calculator
-              </Link>
-            </div>
+          <div className="mt-6 pt-5 border-t border-stone-100 flex flex-wrap items-center justify-center gap-5 text-xs font-semibold text-orange-600">
+            <Link href="/#tracks" className="hover:underline">
+              Browse 6 Tracks
+            </Link>
+            <Link href="/#calculator" className="hover:underline">
+              Price Calculator
+            </Link>
           </div>
         </div>
       </div>

@@ -163,7 +163,7 @@ export function Navbar() {
               <button
                 type="button"
                 onClick={handleSignOut}
-                title={`Signed in as ${userEmail}`}
+                title={userEmail ? `Sign out (${userEmail})` : 'Sign out'}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-rose-300 hover:text-rose-600 transition-colors cursor-pointer"
               >
                 <LogOut className="h-4 w-4" />
