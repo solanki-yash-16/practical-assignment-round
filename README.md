@@ -75,7 +75,7 @@ A full-stack, transactional cohort-based and self-paced learning platform built 
 | Role | Email | Password | Access |
 | :--- | :--- | :--- | :--- |
 | **Learner** | `yash@gmail.com` *(or sign up any account at `/login`)* | `Learner@123` *(your registered password)* | `/dashboard`, `/learn/[enrolmentId]`, `/verify` |
-| **Instructor** | `instructor@ptlearn.dev` | `Instructor@123` | `/admin` (assigned cohorts, grading, announcements) |
+| **Instructor** | `instructor@ptlearn.dev` | `Admin@123` | `/admin` (assigned cohorts, grading, announcements) |
 | **Admin** | `admin@ptlearn.dev` | `Admin@123` | `/admin` (all cohorts, users, coupons, CSV import, reports) |
 
 > **Setting up Instructor / Admin accounts on a fresh Supabase project:**  

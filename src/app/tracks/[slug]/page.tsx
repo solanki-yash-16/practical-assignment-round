@@ -45,10 +45,10 @@ export default async function TrackDetailPage({
         .order('sort_order'),
       admin
         .from('coupons')
-        .select('code, discount_type, discount_value')
+        .select('code, discount_type, discount_value, expires_at, max_uses, times_used')
         .eq('is_active', true)
         .eq('is_single_use', false)
-        .limit(6),
+        .limit(12),
     ]);
 
   const trackCourses = (courses || []) as Course[];
@@ -313,13 +313,25 @@ export default async function TrackDetailPage({
           courses={(allCourses || []) as Course[]}
           cohorts={typedCohorts}
           initialTrackSlug={track.slug}
-          publicCoupons={
-            (couponsData || []) as Array<{
-              code: string;
-              discount_type: 'percent' | 'fixed';
-              discount_value: number;
-            }>
-          }
+          publicCoupons={((couponsData || []) as Array<{
+            code: string;
+            discount_type: 'percent' | 'fixed';
+            discount_value: number;
+            expires_at: string | null;
+            max_uses: number | null;
+            times_used: number;
+          }>)
+            .filter(
+              (c) =>
+                (!c.expires_at || new Date(c.expires_at) > new Date()) &&
+                (c.max_uses === null || c.times_used < c.max_uses)
+            )
+            .slice(0, 6)
+            .map(({ code, discount_type, discount_value }) => ({
+              code,
+              discount_type,
+              discount_value,
+            }))}
         />
       </section>
     </div>

@@ -13,11 +13,19 @@ const CreateCouponSchema = z.object({
   expiresAt: z.string().nullable().optional(),
 });
 
-const ToggleCouponSchema = z.object({
-  id: z
-    .string()
-    .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i),
-  isActive: z.boolean(),
+const uuidSchema = z
+  .string()
+  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+
+const UpdateCouponSchema = z.object({
+  id: uuidSchema,
+  isActive: z.boolean().optional(),
+  description: z.string().trim().max(200).optional(),
+  discountType: z.enum(['percent', 'fixed']).optional(),
+  discountValue: z.number().int().min(1).max(100000).optional(),
+  isSingleUse: z.boolean().optional(),
+  maxUses: z.number().int().min(1).max(10000).optional(),
+  expiresAt: z.string().nullable().optional(),
 });
 
 async function requireAdmin() {
@@ -90,20 +98,68 @@ export async function PATCH(req: Request) {
     if ('error' in auth) return auth.error;
 
     const body = await req.json();
-    const parsed = ToggleCouponSchema.safeParse(body);
+    const parsed = UpdateCouponSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
     }
 
+    const d = parsed.data;
+    const updates: Record<string, unknown> = {};
+    if (d.isActive !== undefined) updates.is_active = d.isActive;
+    if (d.description !== undefined) updates.description = d.description;
+    if (d.discountType !== undefined) updates.discount_type = d.discountType;
+    if (d.discountValue !== undefined) {
+      if ((d.discountType === 'percent' || d.discountType === undefined) && d.discountValue > 100 && d.discountType === 'percent') {
+        return NextResponse.json({ error: 'Percent discount cannot exceed 100' }, { status: 400 });
+      }
+      updates.discount_value = d.discountValue;
+    }
+    if (d.isSingleUse !== undefined) updates.is_single_use = d.isSingleUse;
+    if (d.maxUses !== undefined) updates.max_uses = d.isSingleUse ? 1 : d.maxUses;
+    if (d.expiresAt !== undefined) {
+      updates.expires_at = d.expiresAt ? new Date(d.expiresAt).toISOString() : null;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return NextResponse.json({ error: 'No fields to update' }, { status: 400 });
+    }
+
+    const { data: coupon, error } = await auth.admin
+      .from('coupons')
+      .update(updates)
+      .eq('id', d.id)
+      .select()
+      .single();
+
+    if (error) throw error;
+    return NextResponse.json({ ok: true, coupon });
+  } catch (err) {
+    console.error('Update coupon error:', err);
+    return NextResponse.json({ error: 'Failed to update coupon' }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: Request) {
+  try {
+    const auth = await requireAdmin();
+    if ('error' in auth) return auth.error;
+
+    const url = new URL(req.url);
+    const id = url.searchParams.get('id') || '';
+    const parsedId = uuidSchema.safeParse(id);
+    if (!parsedId.success) {
+      return NextResponse.json({ error: 'Invalid coupon id' }, { status: 400 });
+    }
+
     const { error } = await auth.admin
       .from('coupons')
-      .update({ is_active: parsed.data.isActive })
-      .eq('id', parsed.data.id);
+      .delete()
+      .eq('id', parsedId.data);
 
     if (error) throw error;
     return NextResponse.json({ ok: true });
   } catch (err) {
-    console.error('Toggle coupon error:', err);
-    return NextResponse.json({ error: 'Failed to update coupon' }, { status: 500 });
+    console.error('Delete coupon error:', err);
+    return NextResponse.json({ error: 'Failed to delete coupon' }, { status: 500 });
   }
 }

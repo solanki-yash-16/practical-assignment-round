@@ -50,10 +50,10 @@ export default async function HomePage() {
       supabase.from('learner_projects').select('*'),
       admin
         .from('coupons')
-        .select('code, discount_type, discount_value')
+        .select('code, discount_type, discount_value, expires_at, max_uses, times_used')
         .eq('is_active', true)
         .eq('is_single_use', false)
-        .limit(6),
+        .limit(12),
     ]);
     if (tracksRes.error) {
       envMissing = true;
@@ -62,7 +62,26 @@ export default async function HomePage() {
     courses = (coursesRes.data || []) as Course[];
     cohorts = (cohortsRes.data || []) as Cohort[];
     projects = (projectsRes.data || []) as LearnerProject[];
-    publicCoupons = (couponsRes.data || []) as typeof publicCoupons;
+    const now = new Date();
+    publicCoupons = ((couponsRes.data || []) as Array<{
+      code: string;
+      discount_type: 'percent' | 'fixed';
+      discount_value: number;
+      expires_at: string | null;
+      max_uses: number | null;
+      times_used: number;
+    }>)
+      .filter(
+        (c) =>
+          (!c.expires_at || new Date(c.expires_at) > now) &&
+          (c.max_uses === null || c.times_used < c.max_uses)
+      )
+      .slice(0, 6)
+      .map(({ code, discount_type, discount_value }) => ({
+        code,
+        discount_type,
+        discount_value,
+      }));
   } catch {
     envMissing = true;
   }

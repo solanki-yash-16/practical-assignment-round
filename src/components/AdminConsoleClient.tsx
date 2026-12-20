@@ -157,6 +157,12 @@ export function AdminConsoleClient({
   const [cSingleUse, setCSingleUse] = useState(false);
   const [cMaxUses, setCMaxUses] = useState(100);
   const [cExpiry, setCExpiry] = useState('');
+  const [editingCouponId, setEditingCouponId] = useState<string | null>(null);
+  const [pendingDeleteCoupon, setPendingDeleteCoupon] = useState<{
+    id: string;
+    code: string;
+  } | null>(null);
+  const [deletingCoupon, setDeletingCoupon] = useState(false);
   const [nowMs] = useState(() => Date.now());
 
   const filteredSubmissions = useMemo(() => {
@@ -407,32 +413,68 @@ export function AdminConsoleClient({
     }
   }
 
-  async function handleCreateCoupon(e: React.FormEvent) {
+  function resetCouponForm() {
+    setEditingCouponId(null);
+    setCCode('');
+    setCDesc('');
+    setCType('percent');
+    setCValue(15);
+    setCSingleUse(false);
+    setCMaxUses(100);
+    setCExpiry('');
+  }
+
+  async function handleSubmitCoupon(e: React.FormEvent) {
     e.preventDefault();
     setCouponLoading(true);
     try {
-      const res = await fetch('/api/admin/coupons', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          code: cCode,
-          description: cDesc,
-          discountType: cType,
-          discountValue: Number(cValue),
-          isSingleUse: cSingleUse,
-          maxUses: Number(cMaxUses),
-          expiresAt: cExpiry || null,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        toastPopup.error(data.error || 'Could not create coupon.');
-        return;
+      if (editingCouponId) {
+        const res = await fetch('/api/admin/coupons', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: editingCouponId,
+            description: cDesc,
+            discountType: cType,
+            discountValue: Number(cValue),
+            isSingleUse: cSingleUse,
+            maxUses: cSingleUse ? 1 : Number(cMaxUses),
+            expiresAt: cExpiry || null,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          toastPopup.error(data.error || 'Could not update coupon.');
+          return;
+        }
+        setCoupons((prev) =>
+          prev.map((c) => (c.id === editingCouponId ? data.coupon : c))
+        );
+        toastPopup.success(`Coupon ${data.coupon.code} updated!`);
+        resetCouponForm();
+      } else {
+        const res = await fetch('/api/admin/coupons', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            code: cCode,
+            description: cDesc,
+            discountType: cType,
+            discountValue: Number(cValue),
+            isSingleUse: cSingleUse,
+            maxUses: Number(cMaxUses),
+            expiresAt: cExpiry || null,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          toastPopup.error(data.error || 'Could not create coupon.');
+          return;
+        }
+        setCoupons((prev) => [data.coupon, ...prev]);
+        toastPopup.success(`Coupon ${data.coupon.code} created!`);
+        resetCouponForm();
       }
-      setCoupons((prev) => [data.coupon, ...prev]);
-      setCCode('');
-      setCDesc('');
-      toastPopup.success(`Coupon ${data.coupon.code} created!`);
     } finally {
       setCouponLoading(false);
     }
@@ -449,6 +491,39 @@ export function AdminConsoleClient({
         prev.map((c) => (c.id === id ? { ...c, is_active: !isActive } : c))
       );
       toastPopup.success(!isActive ? 'Coupon activated.' : 'Coupon deactivated.');
+    }
+  }
+
+  function startEditingCoupon(c: (typeof coupons)[number]) {
+    setEditingCouponId(c.id);
+    setCCode(c.code);
+    setCDesc(c.description || '');
+    setCType(c.discount_type);
+    setCValue(c.discount_value);
+    setCSingleUse(Boolean(c.is_single_use));
+    setCMaxUses(c.max_uses);
+    setCExpiry(
+      c.expires_at ? new Date(c.expires_at).toISOString().slice(0, 10) : ''
+    );
+  }
+
+  async function handleConfirmDeleteCoupon() {
+    if (!pendingDeleteCoupon) return;
+    setDeletingCoupon(true);
+    try {
+      const res = await fetch(
+        `/api/admin/coupons?id=${encodeURIComponent(pendingDeleteCoupon.id)}`,
+        { method: 'DELETE' }
+      );
+      if (res.ok) {
+        setCoupons((prev) => prev.filter((c) => c.id !== pendingDeleteCoupon.id));
+        toastPopup.success(`Coupon ${pendingDeleteCoupon.code} deleted.`);
+        setPendingDeleteCoupon(null);
+      } else {
+        toastPopup.error('Failed to delete coupon.');
+      }
+    } finally {
+      setDeletingCoupon(false);
     }
   }
 
@@ -1117,13 +1192,24 @@ export function AdminConsoleClient({
       {tab === 'coupons' && role === 'admin' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           <form
-            onSubmit={handleCreateCoupon}
+            onSubmit={handleSubmitCoupon}
             className="lg:col-span-5 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm space-y-4"
           >
-            <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-              <Tag className="h-5 w-5 text-orange-600" />
-              Create Coupon Code
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                <Tag className="h-5 w-5 text-orange-600" />
+                {editingCouponId ? `Edit Coupon: ${cCode}` : 'Create Coupon Code'}
+              </h2>
+              {editingCouponId && (
+                <button
+                  type="button"
+                  onClick={resetCouponForm}
+                  className="text-xs font-semibold text-slate-500 hover:text-slate-900 cursor-pointer"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
                 Coupon Code
@@ -1131,10 +1217,11 @@ export function AdminConsoleClient({
               <input
                 type="text"
                 required
+                disabled={Boolean(editingCouponId)}
                 value={cCode}
                 onChange={(e) => setCCode(e.target.value.toUpperCase())}
                 placeholder="SUMMER20"
-                className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm font-mono uppercase"
+                className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm font-mono uppercase disabled:bg-stone-100 disabled:text-slate-500"
               />
             </div>
             <div>
@@ -1212,14 +1299,31 @@ export function AdminConsoleClient({
               />
               Single-use coupon (1 redemption max)
             </label>
-            <button
-              type="submit"
-              disabled={couponLoading}
-              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-orange-600 py-2.5 text-xs font-bold text-white hover:bg-orange-700 disabled:opacity-60"
-            >
-              {couponLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              {couponLoading ? 'Creating...' : 'Create Coupon'}
-            </button>
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                disabled={couponLoading}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-orange-600 py-2.5 text-xs font-bold text-white hover:bg-orange-700 disabled:opacity-60 cursor-pointer"
+              >
+                {couponLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {couponLoading
+                  ? editingCouponId
+                    ? 'Saving...'
+                    : 'Creating...'
+                  : editingCouponId
+                  ? 'Save Changes'
+                  : 'Create Coupon'}
+              </button>
+              {editingCouponId && (
+                <button
+                  type="button"
+                  onClick={resetCouponForm}
+                  className="rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-stone-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
           </form>
 
           <div className="lg:col-span-7 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm space-y-3">
@@ -1233,38 +1337,67 @@ export function AdminConsoleClient({
                 </p>
               ) : (
                 coupons.map((c) => (
-                <div
-                  key={c.id}
-                  className="rounded-xl border border-stone-200 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
-                >
-                  <div>
-                    <span className="font-mono font-bold text-sm text-slate-900">
-                      {c.code}
-                    </span>
-                    <span className="ml-2 rounded-full bg-orange-50 px-2 py-0.5 font-semibold text-orange-700">
-                      {c.discount_type === 'percent'
-                        ? `${c.discount_value}% off`
-                        : `${formatInr(c.discount_value)} off`}
-                    </span>
-                    <div className="text-slate-500 mt-1">
-                      {c.description || 'No description'} · Used {c.times_used}/{c.max_uses}
-                      {c.expires_at
-                        ? ` · Expires ${new Date(c.expires_at).toLocaleDateString('en-GB')}`
-                        : ''}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleToggleCoupon(c.id, c.is_active)}
-                    className={`rounded-lg px-3 py-1.5 font-bold border ${
-                      c.is_active
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                        : 'border-stone-300 bg-stone-100 text-slate-600'
+                  <div
+                    key={c.id}
+                    className={`rounded-xl border p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs transition-colors ${
+                      editingCouponId === c.id
+                        ? 'border-orange-400 bg-orange-50/40'
+                        : 'border-stone-200'
                     }`}
                   >
-                    {c.is_active ? 'Active' : 'Disabled'}
-                  </button>
-                </div>
+                    <div>
+                      <span className="font-mono font-bold text-sm text-slate-900">
+                        {c.code}
+                      </span>
+                      <span className="ml-2 rounded-full bg-orange-50 px-2 py-0.5 font-semibold text-orange-700">
+                        {c.discount_type === 'percent'
+                          ? `${c.discount_value}% off`
+                          : `${formatInr(c.discount_value)} off`}
+                      </span>
+                      <div className="text-slate-500 mt-1">
+                        {c.description || 'No description'} · Used {c.times_used}/{c.max_uses}
+                        {c.expires_at
+                          ? ` · Expires ${new Date(c.expires_at).toLocaleDateString('en-GB')}`
+                          : ''}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {c.expires_at && new Date(c.expires_at).getTime() <= nowMs && (
+                        <span className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 font-bold text-rose-700">
+                          Expired
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleToggleCoupon(c.id, c.is_active)}
+                        className={`rounded-lg px-3 py-1.5 font-bold border cursor-pointer ${
+                          c.is_active
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                            : 'border-stone-300 bg-stone-100 text-slate-600'
+                        }`}
+                      >
+                        {c.is_active ? 'Active' : 'Disabled'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => startEditingCoupon(c)}
+                        aria-label={`Edit coupon ${c.code}`}
+                        className="rounded-lg border border-stone-200 p-1.5 text-slate-500 hover:text-slate-900 hover:border-stone-300 cursor-pointer"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPendingDeleteCoupon({ id: c.id, code: c.code })
+                        }
+                        aria-label={`Delete coupon ${c.code}`}
+                        className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
                 ))
               )}
             </div>
@@ -1285,6 +1418,20 @@ export function AdminConsoleClient({
         loading={deletingFeedback}
         onConfirm={handleConfirmDeleteFeedback}
         onCancel={() => setPendingDeleteFeedback(null)}
+      />
+      <ConfirmDialog
+        open={pendingDeleteCoupon !== null}
+        title="Delete coupon?"
+        description={
+          pendingDeleteCoupon
+            ? `Delete coupon "${pendingDeleteCoupon.code}"? This action cannot be undone.`
+            : 'This action cannot be undone.'
+        }
+        confirmLabel="Delete Coupon"
+        variant="danger"
+        loading={deletingCoupon}
+        onConfirm={handleConfirmDeleteCoupon}
+        onCancel={() => setPendingDeleteCoupon(null)}
       />
     </div>
   );

@@ -3,6 +3,22 @@ import Papa from 'papaparse';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 
+function formatCsvTimestamp(iso?: string | null): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return `${date.toLocaleString('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  })} IST`;
+}
+
 /**
  * Exports grade sheets & per-learner pipeline reports as CSV (PRD Section 11).
  */
@@ -80,9 +96,9 @@ export async function GET(req: Request) {
         PaymentCleared: r.payment_cleared ? 'Yes' : 'No',
         OnboardingDone: p?.onboarding_completed ? 'Yes' : 'No',
         ProgressPct: r.progress_pct,
-        LastActiveAt: p?.last_active_at || '',
-        EnrolledAt: r.enrolled_at,
-        CompletedAt: r.completed_at || '',
+        LastActiveAt: formatCsvTimestamp(p?.last_active_at),
+        EnrolledAt: formatCsvTimestamp(r.enrolled_at),
+        CompletedAt: formatCsvTimestamp(r.completed_at),
       };
     });
 

@@ -11,8 +11,10 @@ import {
   Video,
   CheckCircle2,
   Clock,
+  Tag,
 } from 'lucide-react';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 import { ProgressRing } from '@/components/ProgressRing';
 import { ReEnrolButton } from '@/components/ReEnrolButton';
 import { formatInr } from '@/lib/pricing';
@@ -27,12 +29,15 @@ export default async function LearnerDashboardPage() {
 
   if (!user) redirect('/login?next=/dashboard');
 
+  const admin = createAdminSupabaseClient();
+
   const [
     { data: profile },
     { data: enrolments },
     { data: submissions },
     { data: certificates },
     { data: invoices },
+    { data: couponRows },
   ] = await Promise.all([
     supabase.from('profiles').select('*').eq('id', user.id).single(),
     supabase
@@ -61,7 +66,21 @@ export default async function LearnerDashboardPage() {
       .select('*')
       .eq('user_id', user.id)
       .order('issued_at', { ascending: false }),
+    admin
+      .from('coupons')
+      .select(
+        'code, description, discount_type, discount_value, expires_at, max_uses, times_used, is_single_use'
+      )
+      .eq('is_active', true)
+      .order('created_at', { ascending: false }),
   ]);
+
+  const now = new Date();
+  const activeCoupons = (couponRows || []).filter(
+    (c) =>
+      (!c.expires_at || new Date(c.expires_at) > now) &&
+      (c.max_uses === null || c.times_used < c.max_uses)
+  );
 
   const cohortIds = (enrolments || [])
     .map((e) => e.cohort_id)
@@ -379,6 +398,68 @@ export default async function LearnerDashboardPage() {
           )}
         </section>
       </div>
+
+      {/* Active Coupons & Offers */}
+      <section className="rounded-2xl border border-stone-200 bg-white p-4 sm:p-6 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+            <Tag className="h-5 w-5 text-orange-600" />
+            Active Coupons &amp; Offers
+          </h2>
+          <Link
+            href="/#calculator"
+            className="text-xs font-semibold text-orange-600 hover:underline"
+          >
+            Open Price Calculator →
+          </Link>
+        </div>
+
+        {activeCoupons.length === 0 ? (
+          <p className="text-sm text-slate-500">
+            No active promotional coupons at the moment.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {activeCoupons.map((c) => (
+              <div
+                key={c.code}
+                className="rounded-xl border border-stone-200 bg-stone-50/60 p-4 flex flex-col justify-between gap-3"
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-sm font-extrabold text-slate-900">
+                      {c.code}
+                    </span>
+                    <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-[11px] font-bold text-orange-700">
+                      {c.discount_type === 'percent'
+                        ? `${c.discount_value}% OFF`
+                        : `${formatInr(c.discount_value)} OFF`}
+                    </span>
+                  </div>
+                  {c.description && (
+                    <p className="text-xs text-slate-600">{c.description}</p>
+                  )}
+                  <p className="text-[11px] text-slate-500">
+                    {c.is_single_use ? 'Single-use' : 'Campaign'}
+                    {c.expires_at
+                      ? ` · Valid until ${new Date(c.expires_at).toLocaleDateString('en-GB')}`
+                      : ' · No expiry'}
+                    {c.max_uses !== null
+                      ? ` · ${Math.max(0, c.max_uses - c.times_used)} left`
+                      : ''}
+                  </p>
+                </div>
+                <Link
+                  href={`/?coupon=${encodeURIComponent(c.code)}#calculator`}
+                  className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800 transition-colors"
+                >
+                  Use Coupon →
+                </Link>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
