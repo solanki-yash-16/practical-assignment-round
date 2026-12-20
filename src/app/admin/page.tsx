@@ -55,7 +55,8 @@ export default async function AdminPage() {
         `
         id, version_number, file_name, repo_url, learner_notes, status, submitted_at,
         profiles ( full_name ),
-        content_blocks ( title )
+        content_blocks ( title ),
+        submission_feedback ( id, action, comment, reviewed_at )
       `
       )
       .order('submitted_at', { ascending: false }),
@@ -100,6 +101,12 @@ export default async function AdminPage() {
   const submissions: AdminSubmissionRow[] = (rawSubmissions || []).map((s) => {
     const p = s.profiles as unknown as { full_name?: string } | null;
     const b = s.content_blocks as unknown as { title?: string } | null;
+    const fb = (s.submission_feedback || []) as Array<{
+      id: string;
+      action: string;
+      comment: string;
+      reviewed_at: string;
+    }>;
     return {
       id: s.id,
       version_number: s.version_number,
@@ -110,6 +117,7 @@ export default async function AdminPage() {
       submitted_at: s.submitted_at,
       learner_name: p?.full_name || 'Learner',
       block_title: b?.title || 'Assignment',
+      feedback: fb,
     };
   });
 

@@ -5,17 +5,22 @@ import {
   AlertTriangle,
   Archive,
   Award,
+  Check,
   CheckCircle2,
   Download,
   FileSpreadsheet,
   Megaphone,
+  Pencil,
   Search,
   Send,
+  Trash2,
   TrendingUp,
   Users,
+  X,
 } from 'lucide-react';
 import { formatInr } from '@/lib/pricing';
 import { toast as sonnerToast } from 'sonner';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import type { PipelineStage } from '@/types/database';
 
 const PIPELINE_STAGES: PipelineStage[] = [
@@ -53,6 +58,12 @@ export interface AdminSubmissionRow {
   submitted_at: string;
   learner_name: string;
   block_title: string;
+  feedback: Array<{
+    id: string;
+    action: string;
+    comment: string;
+    reviewed_at: string;
+  }>;
 }
 
 export interface AdminCohortRow {
@@ -104,6 +115,14 @@ export function AdminConsoleClient({
 
   // Grading modal/inline state
   const [reviewComment, setReviewComment] = useState<Record<string, string>>({});
+  const [editingFeedbackId, setEditingFeedbackId] = useState<string | null>(null);
+  const [editingFeedbackText, setEditingFeedbackText] = useState('');
+  const [pendingDeleteFeedback, setPendingDeleteFeedback] = useState<{
+    submissionId: string;
+    feedbackId: string;
+    comment: string;
+  } | null>(null);
+  const [deletingFeedback, setDeletingFeedback] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   // Bulk CSV & Announcements
@@ -166,11 +185,87 @@ export function AdminConsoleClient({
       body: JSON.stringify({ action, comment }),
     });
     if (res.ok) {
+      const data = await res.json();
+      const createdFb = data.feedback || {
+        id: `${nowMs}`,
+        action,
+        comment,
+        reviewed_at: new Date(nowMs).toISOString(),
+      };
       setSubmissions((prev) =>
-        prev.map((s) => (s.id === submissionId ? { ...s, status: action } : s))
+        prev.map((s) =>
+          s.id === submissionId
+            ? {
+                ...s,
+                status: action,
+                feedback: [...(s.feedback || []), createdFb],
+              }
+            : s
+        )
       );
+      setReviewComment((p) => ({ ...p, [submissionId]: '' }));
       setToast(`Submission marked as ${action.replace('_', ' ')}.`);
       toastPopup.success(`Submission marked as ${action.replace('_', ' ')}.`);
+    }
+  }
+
+  async function handleSaveEditFeedback(submissionId: string, feedbackId: string) {
+    const trimmed = editingFeedbackText.trim();
+    if (trimmed.length < 2) return;
+    const res = await fetch(`/api/submissions/feedback/${feedbackId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ comment: trimmed }),
+    });
+    if (res.ok) {
+      setSubmissions((prev) =>
+        prev.map((s) =>
+          s.id === submissionId
+            ? {
+                ...s,
+                feedback: s.feedback.map((fb) =>
+                  fb.id === feedbackId ? { ...fb, comment: trimmed } : fb
+                ),
+              }
+            : s
+        )
+      );
+      setEditingFeedbackId(null);
+      setEditingFeedbackText('');
+      toastPopup.success('Review updated.');
+    } else {
+      toastPopup.error('Failed to update review.');
+    }
+  }
+
+  async function handleConfirmDeleteFeedback() {
+    if (!pendingDeleteFeedback) return;
+    setDeletingFeedback(true);
+    try {
+      const res = await fetch(
+        `/api/submissions/feedback/${pendingDeleteFeedback.feedbackId}`,
+        { method: 'DELETE' }
+      );
+      if (res.ok) {
+        setSubmissions((prev) =>
+          prev.map((s) =>
+            s.id === pendingDeleteFeedback.submissionId
+              ? {
+                  ...s,
+                  feedback: s.feedback.filter(
+                    (fb) => fb.id !== pendingDeleteFeedback.feedbackId
+                  ),
+                }
+              : s
+          )
+        );
+        setPendingDeleteFeedback(null);
+        toastPopup.success('Review deleted.');
+      } else {
+        toastPopup.error('Failed to delete review.');
+      }
+    } finally {
+      setDeletingFeedback(false);
     }
   }
 
@@ -346,7 +441,7 @@ export function AdminConsoleClient({
       {tab === 'pipeline' && (
         <div className="space-y-4">
           <div className="flex flex-wrap gap-3">
-            <div className="relative flex-1 min-w-[220px]">
+            <div className="relative w-full sm:flex-1 sm:min-w-[220px]">
               <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-3" />
               <input
                 type="text"
@@ -498,6 +593,92 @@ export function AdminConsoleClient({
                     </a>
                   )}
                 </div>
+                {sub.feedback && sub.feedback.length > 0 && (
+                  <div className="space-y-1.5">
+                    {sub.feedback.map((fb) => (
+                      <div
+                        key={fb.id}
+                        className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2"
+                      >
+                        {editingFeedbackId === fb.id ? (
+                          <div className="flex items-center gap-2 flex-1 min-w-0">
+                            <input
+                              type="text"
+                              value={editingFeedbackText}
+                              onChange={(e) => setEditingFeedbackText(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') handleSaveEditFeedback(sub.id, fb.id);
+                                if (e.key === 'Escape') setEditingFeedbackId(null);
+                              }}
+                              className="flex-1 min-w-0 rounded border border-amber-300 bg-white px-2.5 py-1 text-xs text-slate-900 focus:outline-none"
+                              autoFocus
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleSaveEditFeedback(sub.id, fb.id)}
+                              aria-label="Save review"
+                              className="text-emerald-700 hover:text-emerald-900 cursor-pointer shrink-0"
+                            >
+                              <Check className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingFeedbackId(null)}
+                              aria-label="Cancel edit"
+                              className="text-slate-500 hover:text-slate-800 cursor-pointer shrink-0"
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="min-w-0 flex-1">
+                              <strong>
+                                Review ({fb.action.replace('_', ' ')}):
+                              </strong>{' '}
+                              {fb.comment}
+                              <span className="ml-2 text-[10px] opacity-75">
+                                ·{' '}
+                                {new Date(fb.reviewed_at).toLocaleDateString('en-US', {
+                                  year: 'numeric',
+                                  month: 'short',
+                                  day: 'numeric',
+                                })}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingFeedbackId(fb.id);
+                                  setEditingFeedbackText(fb.comment);
+                                }}
+                                aria-label="Edit review"
+                                className="text-amber-800/70 hover:text-amber-950 cursor-pointer"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPendingDeleteFeedback({
+                                    submissionId: sub.id,
+                                    feedbackId: fb.id,
+                                    comment: fb.comment,
+                                  })
+                                }
+                                aria-label="Delete review"
+                                className="text-rose-600/80 hover:text-rose-800 cursor-pointer"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <div className="flex flex-col sm:flex-row gap-2 pt-2">
                   <input
                     type="text"
@@ -681,7 +862,7 @@ export function AdminConsoleClient({
               {cohorts.map((ch) => (
                 <div
                   key={ch.id}
-                  className="rounded-xl border border-stone-200 p-4 flex items-center justify-between gap-3"
+                  className="rounded-xl border border-stone-200 p-4 flex flex-wrap items-center justify-between gap-3"
                 >
                   <div>
                     <div className="font-mono text-xs font-bold text-slate-900">
@@ -709,6 +890,21 @@ export function AdminConsoleClient({
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={pendingDeleteFeedback !== null}
+        title="Delete review feedback?"
+        description={
+          pendingDeleteFeedback
+            ? `Remove review "${pendingDeleteFeedback.comment}"? This action cannot be undone.`
+            : 'This action cannot be undone.'
+        }
+        confirmLabel="Delete Review"
+        variant="danger"
+        loading={deletingFeedback}
+        onConfirm={handleConfirmDeleteFeedback}
+        onCancel={() => setPendingDeleteFeedback(null)}
+      />
     </div>
   );
 }

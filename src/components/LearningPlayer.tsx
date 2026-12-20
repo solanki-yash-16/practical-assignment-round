@@ -384,7 +384,7 @@ export function LearningPlayer({
         </aside>
 
         {/* Main Player Stage */}
-        <section className="lg:col-span-8 rounded-2xl border border-stone-200 bg-white p-6 sm:p-8 shadow-sm space-y-6">
+        <section className="lg:col-span-8 min-w-0 rounded-2xl border border-stone-200 bg-white p-4 sm:p-8 shadow-sm space-y-6">
           {!activeBlock ? (
             <p className="text-sm text-slate-500">Select a lesson to begin.</p>
           ) : (
@@ -392,7 +392,8 @@ export function LearningPlayer({
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-4">
                 <div>
                   <span className="text-[11px] font-bold uppercase tracking-wider text-orange-600">
-                    {activeBlock.type} Lesson · {activeBlock.duration_minutes} min
+                    {activeBlock.type} Lesson
+                    {activeBlock.type !== 'video' ? ` · ${activeBlock.duration_minutes} min` : ''}
                   </span>
                   <h2 className="text-2xl font-extrabold text-slate-900 mt-1">
                     {activeBlock.title}
@@ -595,8 +596,8 @@ export function LearningPlayer({
                           key={sub.id}
                           className="rounded-xl border border-stone-200 p-4 space-y-2 text-xs"
                         >
-                          <div className="flex items-center justify-between">
-                            <span className="font-mono font-bold text-slate-900">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-mono font-bold text-slate-900 break-all">
                               v{sub.version_number} · {sub.file_name || sub.repo_url}
                             </span>
                             <span className="rounded-full bg-stone-100 px-2.5 py-0.5 font-bold capitalize text-slate-800">

@@ -43,20 +43,21 @@ INSERT INTO public.modules (id, course_id, title, description, sort_order) VALUE
   ('44444444-4444-4444-4444-444444444404', '22222222-2222-2222-2222-222222222203', 'Module 1 · Tokens, Typography & Grids', 'Building a multi-brand design system in Figma & Tailwind.', 1),
   ('44444444-4444-4444-4444-444444444405', '22222222-2222-2222-2222-222222222204', 'Module 1 · Discovery, PRDs & Pricing', 'Structuring transactional monetization and customer interviews.', 1),
   ('44444444-4444-4444-4444-444444444406', '22222222-2222-2222-2222-222222222205', 'Module 1 · Containers & CI/CD Pipelines', 'Multi-stage Docker builds and GitHub Actions workflows.', 1),
-  ('44444444-4444-4444-4444-444444444407', '22222222-2222-2222-2222-222222222206', 'Module 1 · Portfolio & System Design Framing', 'Communicating trade-offs under interview time constraints.', 1)
+  ('44444444-4444-4444-4444-444444444407', '22222222-2222-2222-2222-222222222206', 'Module 1 · Portfolio & System Design Framing', 'Communicating trade-offs under interview time constraints.', 1),
+  ('44444444-4444-4444-4444-444444444408', '22222222-2222-2222-2222-222222222207', 'Module 1 · Distributed Scale, Caching & Hardening', 'Production App Router caching, RLS isolation, and scalable capstone.', 1)
 ON CONFLICT DO NOTHING;
 
 INSERT INTO public.content_blocks (id, slug, title, type, duration_minutes, is_sample_preview, is_required, video_url, body_markdown, code_snippet, code_language, quiz_questions, passing_score, assignment_prompt) VALUES
   (
     '55555555-5555-5555-5555-555555555501',
     'rsc-mental-model-video',
-    'Server vs Client Components: The Production Mental Model',
+    'Next.js App Router: Routing, Data Fetching & Caching',
     'video',
-    12,
+    15,
     TRUE,
     TRUE,
     'https://www.youtube.com/watch?v=gSSsZReIFRk',
-    'Understand where data fetching, secrets, and interactive state live in Next.js App Router. Use speed controls (0.5x–2x), captions, and bookmarks to save key timestamps.',
+    'Official Vercel walkthrough covering Next.js App Router routing, Server vs Client Components, data fetching, and caching. Use speed controls (0.75x–2x), captions, and bookmarks to save key timestamps.',
     NULL,
     NULL,
     '[]'::jsonb,
@@ -130,6 +131,86 @@ INSERT INTO public.content_blocks (id, slug, title, type, duration_minutes, is_s
     '[]'::jsonb,
     70,
     'Upload a PDF/ZIP/PNG or paste your GitHub repository link demonstrating a transactional checkout + RLS-protected dashboard.'
+  ),
+  (
+    '55555555-5555-5555-5555-555555555512',
+    'data-ai-ml-python-video',
+    'Machine Learning with Python: Foundations & Pipelines',
+    'video',
+    231,
+    TRUE,
+    TRUE,
+    'https://www.youtube.com/watch?v=KnxWoL9wk4c',
+    'Walk through Python ML workflows, feature engineering, embeddings, and evaluation pipelines.',
+    NULL,
+    NULL,
+    '[]'::jsonb,
+    70,
+    NULL
+  ),
+  (
+    '55555555-5555-5555-5555-555555555513',
+    'design-figma-systems-video',
+    'Figma Design System Tutorial: Build a Complete Design System',
+    'video',
+    8,
+    TRUE,
+    TRUE,
+    'https://www.youtube.com/watch?v=GuWe8EM6cr0',
+    'Learn how to structure primitive colors, semantic design tokens, light/dark mode variables, and reusable UI components in Figma.',
+    NULL,
+    NULL,
+    '[]'::jsonb,
+    70,
+    NULL
+  ),
+  (
+    '55555555-5555-5555-5555-555555555514',
+    'pm-full-course-video',
+    'Product Management Full Course: Strategy, PRDs & Roadmaps',
+    'video',
+    273,
+    TRUE,
+    TRUE,
+    'https://www.youtube.com/watch?v=ev7RunbKaz4',
+    'Master product discovery, writing crisp PRDs, prioritizing roadmaps, and defining measurable success metrics.',
+    NULL,
+    NULL,
+    '[]'::jsonb,
+    70,
+    NULL
+  ),
+  (
+    '55555555-5555-5555-5555-555555555515',
+    'devops-docker-cicd-video',
+    'DevOps Full Course: Git, Docker, CI/CD, AWS & Kubernetes',
+    'video',
+    325,
+    TRUE,
+    TRUE,
+    'https://www.youtube.com/watch?v=Tq0vZU7Hp_M',
+    'Hands-on walkthrough of containerization with Docker, automated CI/CD pipelines, and cloud infrastructure orchestration.',
+    NULL,
+    NULL,
+    '[]'::jsonb,
+    70,
+    NULL
+  ),
+  (
+    '55555555-5555-5555-5555-555555555516',
+    'career-system-design-video',
+    'System Design Interview Prep for Beginners (Full Course)',
+    'video',
+    165,
+    TRUE,
+    TRUE,
+    'https://www.youtube.com/watch?v=oz5c88cO5P8',
+    'Structured 6-step system design interview framework covering requirements, scaling bottlenecks, and architecture trade-offs.',
+    NULL,
+    NULL,
+    '[]'::jsonb,
+    70,
+    NULL
   )
 ON CONFLICT (slug) DO NOTHING;
 
@@ -140,18 +221,26 @@ INSERT INTO public.module_blocks (module_id, block_id, sort_order, unlock_offset
   ('44444444-4444-4444-4444-444444444401', '55555555-5555-5555-5555-555555555503', 3, 0, '55555555-5555-5555-5555-555555555501'),
   ('44444444-4444-4444-4444-444444444402', '55555555-5555-5555-5555-555555555504', 1, 0, '55555555-5555-5555-5555-555555555503'),
   ('44444444-4444-4444-4444-444444444402', '55555555-5555-5555-5555-555555555505', 2, 0, '55555555-5555-5555-5555-555555555504'),
-  -- Reuse blocks across other track modules (demonstrating composable curriculum)
-  ('44444444-4444-4444-4444-444444444403', '55555555-5555-5555-5555-555555555501', 1, 0, NULL),
+  -- Track-specific videos + shared composable blocks across other tracks
+  ('44444444-4444-4444-4444-444444444403', '55555555-5555-5555-5555-555555555512', 1, 0, NULL),
   ('44444444-4444-4444-4444-444444444403', '55555555-5555-5555-5555-555555555504', 2, 0, NULL),
   ('44444444-4444-4444-4444-444444444403', '55555555-5555-5555-5555-555555555505', 3, 0, NULL),
-  ('44444444-4444-4444-4444-444444444404', '55555555-5555-5555-5555-555555555502', 1, 0, NULL),
-  ('44444444-4444-4444-4444-444444444404', '55555555-5555-5555-5555-555555555505', 2, 0, NULL),
-  ('44444444-4444-4444-4444-444444444405', '55555555-5555-5555-5555-555555555502', 1, 0, NULL),
-  ('44444444-4444-4444-4444-444444444405', '55555555-5555-5555-5555-555555555504', 2, 0, NULL),
-  ('44444444-4444-4444-4444-444444444406', '55555555-5555-5555-5555-555555555503', 1, 0, NULL),
-  ('44444444-4444-4444-4444-444444444406', '55555555-5555-5555-5555-555555555505', 2, 0, NULL),
-  ('44444444-4444-4444-4444-444444444407', '55555555-5555-5555-5555-555555555501', 1, 0, NULL),
-  ('44444444-4444-4444-4444-444444444407', '55555555-5555-5555-5555-555555555504', 2, 0, NULL)
+  ('44444444-4444-4444-4444-444444444404', '55555555-5555-5555-5555-555555555513', 1, 0, NULL),
+  ('44444444-4444-4444-4444-444444444404', '55555555-5555-5555-5555-555555555502', 2, 0, NULL),
+  ('44444444-4444-4444-4444-444444444404', '55555555-5555-5555-5555-555555555505', 3, 0, NULL),
+  ('44444444-4444-4444-4444-444444444405', '55555555-5555-5555-5555-555555555514', 1, 0, NULL),
+  ('44444444-4444-4444-4444-444444444405', '55555555-5555-5555-5555-555555555502', 2, 0, NULL),
+  ('44444444-4444-4444-4444-444444444405', '55555555-5555-5555-5555-555555555504', 3, 0, NULL),
+  ('44444444-4444-4444-4444-444444444406', '55555555-5555-5555-5555-555555555515', 1, 0, NULL),
+  ('44444444-4444-4444-4444-444444444406', '55555555-5555-5555-5555-555555555503', 2, 0, NULL),
+  ('44444444-4444-4444-4444-444444444406', '55555555-5555-5555-5555-555555555505', 3, 0, NULL),
+  ('44444444-4444-4444-4444-444444444407', '55555555-5555-5555-5555-555555555516', 1, 0, NULL),
+  ('44444444-4444-4444-4444-444444444407', '55555555-5555-5555-5555-555555555504', 2, 0, NULL),
+  ('44444444-4444-4444-4444-444444444408', '55555555-5555-5555-5555-555555555501', 1, 0, NULL),
+  ('44444444-4444-4444-4444-444444444408', '55555555-5555-5555-5555-555555555502', 2, 0, NULL),
+  ('44444444-4444-4444-4444-444444444408', '55555555-5555-5555-5555-555555555503', 3, 0, NULL),
+  ('44444444-4444-4444-4444-444444444408', '55555555-5555-5555-5555-555555555504', 4, 0, NULL),
+  ('44444444-4444-4444-4444-444444444408', '55555555-5555-5555-5555-555555555505', 5, 0, NULL)
 ON CONFLICT DO NOTHING;
 
 -- 5. COUPONS

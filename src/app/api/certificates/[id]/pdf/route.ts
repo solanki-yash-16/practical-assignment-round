@@ -10,10 +10,13 @@ export async function GET(
     const { id } = await context.params;
     const admin = createAdminSupabaseClient();
 
+    const isUuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
     const { data: cert } = await admin
       .from('certificates')
       .select('*, cohorts(cohort_code)')
-      .or(`id.eq.${id},verification_id.eq.${id}`)
+      .eq(isUuid ? 'id' : 'verification_id', id)
       .maybeSingle();
 
     if (!cert) {

@@ -36,7 +36,7 @@ export async function evaluateCompletionGate(
       id,
       module_blocks (
         block_id,
-        content_blocks ( id, title, type, is_required )
+        content_blocks:content_blocks!module_blocks_block_id_fkey ( id, title, type, is_required )
       )
     `
     )

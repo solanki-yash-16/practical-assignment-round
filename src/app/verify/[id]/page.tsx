@@ -30,7 +30,7 @@ export default async function VerifyCertificateDetailPage({
       </Link>
 
       {cert ? (
-        <div className="rounded-3xl border-2 border-emerald-500/30 bg-white p-8 sm:p-10 shadow-md">
+        <div className="rounded-3xl border-2 border-emerald-500/30 bg-white p-5 sm:p-10 shadow-md">
           <div className="flex items-center gap-3 text-emerald-700">
             <CheckCircle2 className="h-7 w-7 shrink-0" />
             <div>

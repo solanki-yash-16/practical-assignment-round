@@ -41,7 +41,7 @@ export default async function LearnCoursePage({
         id, title, description, sort_order,
         module_blocks (
           sort_order, unlock_offset_days, prerequisite_block_id,
-          content_blocks (*)
+          content_blocks:content_blocks!module_blocks_block_id_fkey (*)
         )
       `
       )

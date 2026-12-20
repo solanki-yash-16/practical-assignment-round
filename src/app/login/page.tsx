@@ -9,7 +9,7 @@ import { createClient } from '@/lib/supabase/client';
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextUrl = searchParams.get('next') || '/dashboard';
+  const explicitNext = searchParams.get('next');
 
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [fullName, setFullName] = useState('');
@@ -57,10 +57,10 @@ function LoginForm() {
           return;
         }
         toast.success('Account created! Welcome to PT Learn.');
-        router.push(nextUrl);
+        router.push(explicitNext || '/dashboard');
         router.refresh();
       } else {
-        const { error } = await supabase.auth.signInWithPassword({
+        const { data: authData, error } = await supabase.auth.signInWithPassword({
           email,
           password,
         });
@@ -70,7 +70,20 @@ function LoginForm() {
           return;
         }
         toast.success('Signed in successfully!');
-        router.push(nextUrl);
+        if (explicitNext) {
+          router.push(explicitNext);
+        } else {
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('role')
+            .eq('id', authData.user.id)
+            .maybeSingle();
+          const target =
+            profile?.role === 'admin' || profile?.role === 'instructor'
+              ? '/admin'
+              : '/dashboard';
+          router.push(target);
+        }
         router.refresh();
       }
     } catch {
@@ -81,8 +94,8 @@ function LoginForm() {
   }
 
   return (
-    <div className="mx-auto max-w-md px-4 py-16">
-      <div className="rounded-3xl border border-stone-200 bg-white p-8 shadow-sm">
+    <div className="mx-auto max-w-md px-4 py-10 sm:py-16">
+      <div className="rounded-3xl border border-stone-200 bg-white p-5 sm:p-8 shadow-sm">
         <div className="flex gap-2 rounded-xl bg-stone-100 p-1 mb-6">
           <button
             type="button"

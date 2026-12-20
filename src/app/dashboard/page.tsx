@@ -146,8 +146,8 @@ export default async function LearnerDashboardPage() {
                   key={enrol.id}
                   className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm flex flex-col justify-between gap-5"
                 >
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2 text-xs">
                         <span
                           className="rounded-full px-2.5 py-0.5 font-semibold text-white"
@@ -311,7 +311,7 @@ export default async function LearnerDashboardPage() {
               {certificates.map((cert) => (
                 <div
                   key={cert.id}
-                  className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 flex items-center justify-between gap-3"
+                  className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 flex flex-wrap items-center justify-between gap-3"
                 >
                   <div>
                     <div className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
@@ -355,7 +355,7 @@ export default async function LearnerDashboardPage() {
               {invoices.map((inv) => (
                 <div
                   key={inv.id}
-                  className="rounded-xl border border-stone-200 p-3.5 flex items-center justify-between gap-3 text-sm"
+                  className="rounded-xl border border-stone-200 p-3.5 flex flex-wrap items-center justify-between gap-3 text-sm"
                 >
                   <div>
                     <div className="font-mono font-bold text-slate-900">

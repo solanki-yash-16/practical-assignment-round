@@ -60,12 +60,16 @@ export async function POST(
     }
 
     // Record immutable feedback log
-    await admin.from('submission_feedback').insert({
-      submission_id: submissionId,
-      reviewer_id: user.id,
-      action,
-      comment,
-    });
+    const { data: feedback } = await admin
+      .from('submission_feedback')
+      .insert({
+        submission_id: submissionId,
+        reviewer_id: user.id,
+        action,
+        comment,
+      })
+      .select()
+      .single();
 
     // Re-evaluate completion gate & advance pipeline
     const gate = await evaluateCompletionGate(submission.enrolment_id);
@@ -88,7 +92,7 @@ export async function POST(
       });
     }
 
-    return NextResponse.json({ submission, gate });
+    return NextResponse.json({ submission, feedback, gate });
   } catch (err) {
     console.error('Submission review error:', err);
     return NextResponse.json({ error: 'Failed to review submission' }, { status: 500 });
