@@ -449,7 +449,7 @@ export function PriceCalculator({
               {courseCohorts.map((ch) => (
                 <option key={ch.id} value={ch.id}>
                   {ch.name} · Starts {formatDateDDMMYYYY(ch.start_date)} (
-                  {ch.seat_cap - ch.seats_taken} seats left)
+                  {Math.max(0, ch.seat_cap - ch.seats_taken)} seats left)
                 </option>
               ))}
             </select>
