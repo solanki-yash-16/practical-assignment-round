@@ -330,7 +330,9 @@ export function AdminConsoleClient({
       const res = await fetch('/api/admin/bulk-import', { method: 'POST', body: fd });
       const data = await res.json();
       if (!res.ok) {
-        setToast(data.error || 'Bulk import failed.');
+        const msg = data.error || 'Bulk import failed.';
+        setToast(msg);
+        toastPopup.error(msg);
         return;
       }
       setToast(`CSV processed: ${data.enrolledCount} new learner(s) enrolled.`);

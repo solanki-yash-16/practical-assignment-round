@@ -71,6 +71,16 @@ export async function POST(req: Request) {
       transformHeader: (h) => h.trim().toLowerCase().replace(/\s+/g, '_'),
     });
 
+    if (!parsed.meta.fields?.includes('email') || parsed.data.length === 0) {
+      return NextResponse.json(
+        {
+          error:
+            'CSV must include an "email,full_name" header row followed by learner rows (e.g. email,full_name).',
+        },
+        { status: 400 }
+      );
+    }
+
     const results: Array<{ email: string; status: string; reason?: string }> = [];
     let enrolledCount = 0;
 
@@ -157,6 +167,7 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json({
+      message: `CSV processed: ${enrolledCount} new learner(s) enrolled.`,
       processed: parsed.data.length,
       enrolledCount,
       results,
