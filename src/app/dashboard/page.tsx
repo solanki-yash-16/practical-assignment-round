@@ -251,7 +251,7 @@ export default async function LearnerDashboardPage() {
                       </div>
                       <div className="text-xs text-slate-500 mt-0.5">
                         {sub.file_name || sub.repo_url} ·{' '}
-                        {new Date(sub.submitted_at).toLocaleDateString()}
+                        {new Date(sub.submitted_at).toLocaleDateString('en-GB')}
                       </div>
                     </div>
                     <span
@@ -362,7 +362,7 @@ export default async function LearnerDashboardPage() {
                       {inv.invoice_number}
                     </div>
                     <div className="text-xs text-slate-500">
-                      {new Date(inv.issued_at).toLocaleDateString()} ·{' '}
+                      {new Date(inv.issued_at).toLocaleDateString('en-GB')} ·{' '}
                       {formatInr(inv.total_inr)} (Tax-inclusive)
                     </div>
                   </div>

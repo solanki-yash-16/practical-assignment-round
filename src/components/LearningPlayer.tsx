@@ -187,7 +187,7 @@ export function LearningPlayer({
     const baseDate = new Date(cohortStartDate || enrolledAt).getTime();
     const unlockDate = baseDate + entry.unlock_offset_days * 24 * 60 * 60 * 1000;
     if (entry.unlock_offset_days > 0 && nowMs < unlockDate) {
-      return `Unlocks ${new Date(unlockDate).toLocaleDateString()}`;
+      return `Unlocks ${new Date(unlockDate).toLocaleDateString('en-GB')}`;
     }
     if (entry.prerequisite_block_id) {
       const prereqDone =

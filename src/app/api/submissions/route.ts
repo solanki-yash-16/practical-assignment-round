@@ -82,7 +82,13 @@ export async function POST(req: Request) {
         );
       }
 
-      const storagePath = `${user.id}/${enrolmentId}/${blockId}/v${nextVersion}-${file.name}`;
+      const safeFileName =
+        file.name
+          .normalize('NFKD')
+          .replace(/[^\w.\-]+/g, '_')
+          .replace(/_+/g, '_')
+          .replace(/^_+|_+$/g, '') || `submission.${ext}`;
+      const storagePath = `${user.id}/${enrolmentId}/${blockId}/v${nextVersion}-${safeFileName}`;
       const buffer = Buffer.from(await file.arrayBuffer());
       const { error: uploadErr } = await admin.storage
         .from('submissions')

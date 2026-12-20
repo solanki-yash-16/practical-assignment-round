@@ -1248,7 +1248,7 @@ export function AdminConsoleClient({
                     <div className="text-slate-500 mt-1">
                       {c.description || 'No description'} · Used {c.times_used}/{c.max_uses}
                       {c.expires_at
-                        ? ` · Expires ${new Date(c.expires_at).toLocaleDateString()}`
+                        ? ` · Expires ${new Date(c.expires_at).toLocaleDateString('en-GB')}`
                         : ''}
                     </div>
                   </div>
