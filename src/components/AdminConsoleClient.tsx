@@ -139,6 +139,9 @@ export function AdminConsoleClient({
   const [csvText, setCsvText] = useState('');
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [bulkLoading, setBulkLoading] = useState(false);
+  const [bulkResults, setBulkResults] = useState<
+    Array<{ email: string; status: string; reason?: string; tempPassword?: string }>
+  >([]);
 
   const [annCohortId, setAnnCohortId] = useState(cohorts[0]?.id || '');
   const [annTitle, setAnnTitle] = useState('');
@@ -337,6 +340,7 @@ export function AdminConsoleClient({
         toastPopup.error(msg);
         return;
       }
+      setBulkResults(data.results || []);
       setToast(`CSV processed: ${data.enrolledCount} new learner(s) enrolled.`);
       toastPopup.success(`CSV processed: ${data.enrolledCount} new learner(s) enrolled.`);
     } finally {
@@ -1061,6 +1065,24 @@ export function AdminConsoleClient({
                 {batchLoading ? 'Generating ZIP...' : 'Batch Certificates ZIP'}
               </button>
             </div>
+            {bulkResults.length > 0 && (
+              <div className="rounded-xl border border-stone-200 bg-stone-50 p-3 space-y-1.5 text-xs">
+                <div className="font-bold text-slate-900">Import Results</div>
+                {bulkResults.map((r, i) => (
+                  <div key={`${r.email}-${i}`} className="flex flex-wrap items-center justify-between gap-2 text-slate-700">
+                    <span className="font-mono">
+                      {r.email} · <strong className="capitalize">{r.status.replace('_', ' ')}</strong>
+                      {r.reason ? ` (${r.reason})` : ''}
+                    </span>
+                    {r.tempPassword && (
+                      <span className="rounded bg-white border border-stone-200 px-2 py-0.5 font-mono text-[11px] text-slate-900">
+                        Password: <strong>{r.tempPassword}</strong>
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </form>
 
           <form
@@ -1350,6 +1372,24 @@ export function AdminConsoleClient({
                 </button>
               )}
             </div>
+            {bulkResults.length > 0 && (
+              <div className="rounded-xl border border-stone-200 bg-stone-50 p-3 space-y-1.5 text-xs">
+                <div className="font-bold text-slate-900">Import Results</div>
+                {bulkResults.map((r, i) => (
+                  <div key={`${r.email}-${i}`} className="flex flex-wrap items-center justify-between gap-2 text-slate-700">
+                    <span className="font-mono">
+                      {r.email} · <strong className="capitalize">{r.status.replace('_', ' ')}</strong>
+                      {r.reason ? ` (${r.reason})` : ''}
+                    </span>
+                    {r.tempPassword && (
+                      <span className="rounded bg-white border border-stone-200 px-2 py-0.5 font-mono text-[11px] text-slate-900">
+                        Password: <strong>{r.tempPassword}</strong>
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </form>
 
           <div className="lg:col-span-7 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm space-y-3">

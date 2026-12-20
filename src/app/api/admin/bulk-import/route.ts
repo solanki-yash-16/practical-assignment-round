@@ -86,7 +86,12 @@ export async function POST(req: Request) {
       );
     }
 
-    const results: Array<{ email: string; status: string; reason?: string }> = [];
+    const results: Array<{
+      email: string;
+      status: string;
+      reason?: string;
+      tempPassword?: string;
+    }> = [];
     let enrolledCount = 0;
 
     for (const row of parsed.data) {
@@ -111,13 +116,14 @@ export async function POST(req: Request) {
           .maybeSingle();
 
         let targetUserId = existingProfile?.id;
+        let createdTempPassword: string | undefined;
 
         if (!targetUserId) {
-          const tempPassword = `PtL_${crypto.randomUUID().slice(0, 10)}!`;
+          createdTempPassword = `PtL_${crypto.randomUUID().slice(0, 10)}!`;
           const { data: createdUser, error: authErr } =
             await admin.auth.admin.createUser({
               email,
-              password: tempPassword,
+              password: createdTempPassword,
               email_confirm: true,
               user_metadata: { full_name: fullName, role: 'learner' },
             });
@@ -154,11 +160,19 @@ export async function POST(req: Request) {
           to: email,
           subject: `You're enrolled in ${cohort.name} (${cohort.cohort_code})`,
           template: 'bulk_csv_welcome',
-          html: `<p>Hi ${fullName},</p><p>You have been enrolled in <strong>${courseObj?.title || cohort.name}</strong> (${cohort.cohort_code}). Sign in with your email to start learning.</p>`,
+          html: `<p>Hi ${fullName},</p><p>You have been enrolled in <strong>${courseObj?.title || cohort.name}</strong> (${cohort.cohort_code}).</p>${
+            createdTempPassword
+              ? `<p><strong>Login Email:</strong> ${email}<br/><strong>Temporary Password:</strong> <code>${createdTempPassword}</code></p>`
+              : `<p>Sign in with your existing email and password to start learning.</p>`
+          }`,
           payload: { cohortId: cohort.id, email },
         });
 
-        results.push({ email, status: existingEnrol ? 'already_enrolled' : 'enrolled' });
+        results.push({
+          email,
+          status: existingEnrol ? 'already_enrolled' : 'enrolled',
+          ...(createdTempPassword ? { tempPassword: createdTempPassword } : {}),
+        });
       } catch (rowErr) {
         results.push({
           email,
