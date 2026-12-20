@@ -164,6 +164,7 @@ export function AdminConsoleClient({
     code: string;
   } | null>(null);
   const [deletingCoupon, setDeletingCoupon] = useState(false);
+  const [archivingCohortId, setArchivingCohortId] = useState<string | null>(null);
   const [nowMs] = useState(() => Date.now());
 
   const filteredSubmissions = useMemo(() => {
@@ -371,21 +372,36 @@ export function AdminConsoleClient({
   }
 
   async function handleToggleArchive(cohortId: string, currentArchived: boolean) {
-    const res = await fetch('/api/admin/pipeline', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'archive_cohort',
-        cohortId,
-        isArchived: !currentArchived,
-      }),
-    });
-    if (res.ok) {
-      setCohorts((prev) =>
-        prev.map((c) =>
-          c.id === cohortId ? { ...c, is_archived: !currentArchived } : c
-        )
-      );
+    if (archivingCohortId === cohortId) return;
+    setArchivingCohortId(cohortId);
+    try {
+      const res = await fetch('/api/admin/pipeline', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'archive_cohort',
+          cohortId,
+          isArchived: !currentArchived,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setCohorts((prev) =>
+          prev.map((c) =>
+            c.id === cohortId ? { ...c, is_archived: !currentArchived } : c
+          )
+        );
+        toastPopup.success(
+          data.message ||
+            (!currentArchived
+              ? 'Cohort archived successfully.'
+              : 'Cohort restored successfully.')
+        );
+      } else {
+        toastPopup.error(data.error || 'Failed to update cohort archive status.');
+      }
+    } finally {
+      setArchivingCohortId(null);
     }
   }
 
@@ -1178,10 +1194,20 @@ export function AdminConsoleClient({
                   </div>
                   <button
                     type="button"
+                    disabled={archivingCohortId === ch.id}
                     onClick={() => handleToggleArchive(ch.id, ch.is_archived)}
-                    className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-semibold hover:border-orange-400 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-semibold hover:border-orange-400 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    {ch.is_archived ? 'Restore' : 'Archive'}
+                    {archivingCohortId === ch.id && (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    )}
+                    {archivingCohortId === ch.id
+                      ? ch.is_archived
+                        ? 'Restoring...'
+                        : 'Archiving...'
+                      : ch.is_archived
+                      ? 'Restore'
+                      : 'Archive'}
                   </button>
                 </div>
                 ))

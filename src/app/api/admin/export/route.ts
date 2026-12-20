@@ -94,7 +94,13 @@ export async function GET(req: Request) {
         Mode: r.mode,
         PipelineStage: r.pipeline_stage,
         PaymentCleared: r.payment_cleared ? 'Yes' : 'No',
-        OnboardingDone: p?.onboarding_completed ? 'Yes' : 'No',
+        OnboardingDone:
+          p?.onboarding_completed ||
+          ['onboarded', 'in_progress', 'assessed', 'certified'].includes(
+            r.pipeline_stage
+          )
+            ? 'Yes'
+            : 'No',
         ProgressPct: r.progress_pct,
         LastActiveAt: formatCsvTimestamp(p?.last_active_at),
         EnrolledAt: formatCsvTimestamp(r.enrolled_at),

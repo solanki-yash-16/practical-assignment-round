@@ -70,11 +70,22 @@ export async function POST(req: Request) {
       if (data.instructorNotes !== undefined) {
         updateObj.instructor_notes = data.instructorNotes;
       }
-      const { error } = await admin
+      const { data: updatedEnrol, error } = await admin
         .from('enrolments')
         .update(updateObj)
-        .eq('id', data.enrolmentId);
+        .eq('id', data.enrolmentId)
+        .select('user_id')
+        .single();
       if (error) throw error;
+      if (
+        updatedEnrol?.user_id &&
+        ['onboarded', 'in_progress', 'assessed', 'certified'].includes(data.stage)
+      ) {
+        await admin
+          .from('profiles')
+          .update({ onboarding_completed: true })
+          .eq('id', updatedEnrol.user_id);
+      }
       return NextResponse.json({ message: 'Pipeline stage updated successfully.', ok: true });
     }
 
@@ -84,7 +95,12 @@ export async function POST(req: Request) {
         .update({ is_archived: data.isArchived })
         .eq('id', data.cohortId);
       if (error) throw error;
-      return NextResponse.json({ message: 'Pipeline stage updated successfully.', ok: true });
+      return NextResponse.json({
+        message: data.isArchived
+          ? 'Cohort archived successfully.'
+          : 'Cohort restored successfully.',
+        ok: true,
+      });
     }
 
     if (data.action === 'post_announcement') {
