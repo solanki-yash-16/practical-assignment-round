@@ -171,7 +171,9 @@ export async function POST(req: Request) {
     if (enrolledCount > 0) {
       await admin
         .from('cohorts')
-        .update({ seats_taken: cohort.seats_taken + enrolledCount })
+        .update({
+          seats_taken: Math.min(cohort.seat_cap, cohort.seats_taken + enrolledCount),
+        })
         .eq('id', cohort.id);
     }
 
