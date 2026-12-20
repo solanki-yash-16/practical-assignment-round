@@ -82,7 +82,13 @@ export async function POST(req: Request) {
         );
       }
 
-      const storagePath = `${user.id}/${enrolmentId}/${blockId}/v${nextVersion}-${file.name}`;
+      const safeFileName =
+        file.name
+          .normalize('NFKD')
+          .replace(/[^\w.\-]+/g, '_')
+          .replace(/_+/g, '_')
+          .replace(/^_+|_+$/g, '') || `submission.${ext}`;
+      const storagePath = `${user.id}/${enrolmentId}/${blockId}/v${nextVersion}-${safeFileName}`;
       const buffer = Buffer.from(await file.arrayBuffer());
       const { error: uploadErr } = await admin.storage
         .from('submissions')
@@ -114,7 +120,12 @@ export async function POST(req: Request) {
 
     if (insertErr) throw insertErr;
 
-    return NextResponse.json({ submission }, { status: 201 });
+    await admin
+      .from('enrolments')
+      .update({ last_block_id: blockId })
+      .eq('id', enrolmentId);
+
+    return NextResponse.json({ message: 'Assignment submitted successfully.', submission }, { status: 201 });
   } catch (err) {
     console.error('Submission upload error:', err);
     return NextResponse.json(

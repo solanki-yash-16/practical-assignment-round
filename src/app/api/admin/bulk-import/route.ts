@@ -71,15 +71,34 @@ export async function POST(req: Request) {
       transformHeader: (h) => h.trim().toLowerCase().replace(/\s+/g, '_'),
     });
 
+    const fields = parsed.meta.fields || [];
+    if (
+      !fields.includes('email') ||
+      !fields.includes('full_name') ||
+      parsed.data.length === 0
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            'Invalid CSV format. Header must contain exact columns "email,full_name" followed by at least one learner row.',
+        },
+        { status: 400 }
+      );
+    }
+
     const results: Array<{ email: string; status: string; reason?: string }> = [];
     let enrolledCount = 0;
 
     for (const row of parsed.data) {
       const email = (row.email || '').trim().toLowerCase();
-      const fullName = (row.full_name || row.name || email.split('@')[0]).trim();
+      const fullName = (row.full_name || '').trim();
 
       if (!email || !email.includes('@')) {
         results.push({ email: email || '(blank)', status: 'skipped', reason: 'Invalid email' });
+        continue;
+      }
+      if (!fullName) {
+        results.push({ email, status: 'skipped', reason: 'Missing full_name' });
         continue;
       }
 
@@ -157,6 +176,7 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json({
+      message: `CSV processed: ${enrolledCount} new learner(s) enrolled.`,
       processed: parsed.data.length,
       enrolledCount,
       results,

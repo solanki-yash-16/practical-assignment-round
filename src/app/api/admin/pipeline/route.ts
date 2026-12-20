@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { sendTransactionalEmail } from '@/lib/email';
 
 const uuidString = z
   .string()
@@ -69,12 +70,23 @@ export async function POST(req: Request) {
       if (data.instructorNotes !== undefined) {
         updateObj.instructor_notes = data.instructorNotes;
       }
-      const { error } = await admin
+      const { data: updatedEnrol, error } = await admin
         .from('enrolments')
         .update(updateObj)
-        .eq('id', data.enrolmentId);
+        .eq('id', data.enrolmentId)
+        .select('user_id')
+        .single();
       if (error) throw error;
-      return NextResponse.json({ ok: true });
+      if (
+        updatedEnrol?.user_id &&
+        ['onboarded', 'in_progress', 'assessed', 'certified'].includes(data.stage)
+      ) {
+        await admin
+          .from('profiles')
+          .update({ onboarding_completed: true })
+          .eq('id', updatedEnrol.user_id);
+      }
+      return NextResponse.json({ message: 'Pipeline stage updated successfully.', ok: true });
     }
 
     if (data.action === 'archive_cohort') {
@@ -83,7 +95,12 @@ export async function POST(req: Request) {
         .update({ is_archived: data.isArchived })
         .eq('id', data.cohortId);
       if (error) throw error;
-      return NextResponse.json({ ok: true });
+      return NextResponse.json({
+        message: data.isArchived
+          ? 'Cohort archived successfully.'
+          : 'Cohort restored successfully.',
+        ok: true,
+      });
     }
 
     if (data.action === 'post_announcement') {
@@ -98,7 +115,27 @@ export async function POST(req: Request) {
         .select()
         .single();
       if (error) throw error;
-      return NextResponse.json({ announcement }, { status: 201 });
+
+      // Notify all enrolled learners in this cohort (deadline / announcement reminder)
+      const { data: cohortLearners } = await admin
+        .from('enrolments')
+        .select('profiles(email, full_name)')
+        .eq('cohort_id', data.cohortId);
+
+      for (const row of cohortLearners || []) {
+        const p = row.profiles as unknown as { email?: string; full_name?: string } | null;
+        if (p?.email) {
+          await sendTransactionalEmail({
+            to: p.email,
+            subject: `Cohort Update: ${data.title}`,
+            template: 'deadline_reminder',
+            html: `<p>Hi ${p.full_name || 'Learner'},</p><p><strong>${data.title}</strong></p><p>${data.body}</p>`,
+            payload: { cohortId: data.cohortId, announcementId: announcement.id },
+          });
+        }
+      }
+
+      return NextResponse.json({ message: 'Cohort announcement published successfully.', announcement }, { status: 201 });
     }
 
     return NextResponse.json({ ok: true });

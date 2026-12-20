@@ -36,7 +36,7 @@ export async function evaluateCompletionGate(
       id,
       module_blocks (
         block_id,
-        content_blocks ( id, title, type, is_required )
+        content_blocks:content_blocks!module_blocks_block_id_fkey ( id, title, type, is_required )
       )
     `
     )
@@ -74,16 +74,26 @@ export async function evaluateCompletionGate(
         .eq('passed', true),
       admin
         .from('submissions')
-        .select('block_id, status')
+        .select('block_id, status, version_number')
         .eq('enrolment_id', enrolmentId)
-        .eq('status', 'passed'),
+        .order('version_number', { ascending: false }),
     ]);
 
   const completedLessons = new Set(
     (progressRows || []).filter((r) => r.is_completed).map((r) => r.block_id)
   );
   const passedQuizzes = new Set((quizRows || []).map((r) => r.block_id));
-  const passedAssignments = new Set((submissionRows || []).map((r) => r.block_id));
+  const latestSubmissionByBlock = new Map<string, string>();
+  for (const row of submissionRows || []) {
+    if (!latestSubmissionByBlock.has(row.block_id)) {
+      latestSubmissionByBlock.set(row.block_id, row.status);
+    }
+  }
+  const passedAssignments = new Set(
+    Array.from(latestSubmissionByBlock.entries())
+      .filter(([, status]) => status === 'passed')
+      .map(([blockId]) => blockId)
+  );
 
   const missingItems: CompletionGateResult['missingItems'] = [];
   let completedCount = 0;

@@ -82,6 +82,9 @@ export async function POST(req: Request) {
       .eq('id', enrolmentId);
 
     return NextResponse.json({
+      message: passed
+        ? 'Quiz passed successfully.'
+        : 'Quiz submitted. Try again to reach the passing score.',
       scorePct,
       passed,
       passingScore: block.passing_score || 70,

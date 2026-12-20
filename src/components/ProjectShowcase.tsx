@@ -47,6 +47,11 @@ export function ProjectShowcase({ tracks, projects }: ProjectShowcaseProps) {
         ))}
       </div>
 
+      {filtered.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-10 text-center text-sm text-slate-500">
+          No learner projects found for this track yet.
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {filtered.map((project) => {
           const track = tracks.find((t) => t.id === project.track_id);
@@ -110,6 +115,7 @@ export function ProjectShowcase({ tracks, projects }: ProjectShowcaseProps) {
           );
         })}
       </div>
+      )}
     </div>
   );
 }

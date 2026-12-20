@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import Papa from 'papaparse';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { formatDateTimeIST } from '@/lib/date';
 
 /**
  * Exports grade sheets & per-learner pipeline reports as CSV (PRD Section 11).
@@ -78,11 +79,17 @@ export async function GET(req: Request) {
         Mode: r.mode,
         PipelineStage: r.pipeline_stage,
         PaymentCleared: r.payment_cleared ? 'Yes' : 'No',
-        OnboardingDone: p?.onboarding_completed ? 'Yes' : 'No',
+        OnboardingDone:
+          p?.onboarding_completed ||
+          ['onboarded', 'in_progress', 'assessed', 'certified'].includes(
+            r.pipeline_stage
+          )
+            ? 'Yes'
+            : 'No',
         ProgressPct: r.progress_pct,
-        LastActiveAt: p?.last_active_at || '',
-        EnrolledAt: r.enrolled_at,
-        CompletedAt: r.completed_at || '',
+        LastActiveAt: formatDateTimeIST(p?.last_active_at),
+        EnrolledAt: formatDateTimeIST(r.enrolled_at),
+        CompletedAt: formatDateTimeIST(r.completed_at),
       };
     });
 

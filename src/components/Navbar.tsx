@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   Menu,
   X,
@@ -14,15 +14,16 @@ import {
   Moon,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { toast } from 'sonner';
 import type { UserRole } from '@/types/database';
 
 export function Navbar() {
-  const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [role, setRole] = useState<UserRole | null>(null);
   const [darkMode, setDarkMode] = useState(false);
+  const lastFetchedUserIdRef = useRef<string | null>(null);
 
   // Sync theme from localStorage on mount
   useEffect(() => {
@@ -42,42 +43,35 @@ export function Navbar() {
     localStorage.setItem('pt-theme', next ? 'dark' : 'light');
   }
 
-  // Keep auth state synced with Supabase cookies & auth events
+  // Subscribe once to Supabase auth state (avoids duplicate getUser + route-change fetches)
   useEffect(() => {
     let mounted = true;
     try {
       const supabase = createClient();
 
-      const loadUser = async () => {
-        const { data } = await supabase.auth.getUser();
+      const {
+        data: { subscription },
+      } = supabase.auth.onAuthStateChange(async (_event, session) => {
         if (!mounted) return;
-        if (!data.user) {
+        const user = session?.user;
+        if (!user) {
+          lastFetchedUserIdRef.current = null;
           setUserEmail(null);
           setRole(null);
           return;
         }
-        setUserEmail(data.user.email ?? null);
+
+        setUserEmail(user.email ?? null);
+        if (lastFetchedUserIdRef.current === user.id) return;
+        lastFetchedUserIdRef.current = user.id;
+
         const { data: profile } = await supabase
           .from('profiles')
           .select('role')
-          .eq('id', data.user.id)
+          .eq('id', user.id)
           .maybeSingle();
         if (mounted) {
           setRole((profile?.role as UserRole) || 'learner');
-        }
-      };
-
-      loadUser();
-
-      const {
-        data: { subscription },
-      } = supabase.auth.onAuthStateChange((_event, session) => {
-        if (!mounted) return;
-        if (!session?.user) {
-          setUserEmail(null);
-          setRole(null);
-        } else {
-          loadUser();
         }
       });
 
@@ -90,7 +84,7 @@ export function Navbar() {
         mounted = false;
       };
     }
-  }, [pathname]);
+  }, []);
 
   async function handleSignOut() {
     const supabase = createClient();
@@ -98,6 +92,7 @@ export function Navbar() {
     setUserEmail(null);
     setRole(null);
     setMenuOpen(false);
+    toast.success('Signed out successfully.');
     router.push('/login');
     router.refresh();
   }
@@ -170,7 +165,7 @@ export function Navbar() {
               <button
                 type="button"
                 onClick={handleSignOut}
-                title={`Signed in as ${userEmail}`}
+                title={userEmail ? `Sign out (${userEmail})` : 'Sign out'}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-rose-300 hover:text-rose-600 transition-colors cursor-pointer"
               >
                 <LogOut className="h-4 w-4" />

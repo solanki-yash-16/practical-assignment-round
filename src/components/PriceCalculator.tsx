@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Check,
@@ -18,6 +18,7 @@ import {
   formatInr,
   type AddonKey,
 } from '@/lib/pricing';
+import { formatDateDDMMYYYY } from '@/lib/date';
 import { toast } from 'sonner';
 import type { Cohort, Course, DeliveryMode, Track } from '@/types/database';
 
@@ -26,6 +27,11 @@ interface PriceCalculatorProps {
   courses: Course[];
   cohorts: Cohort[];
   initialTrackSlug?: string;
+  publicCoupons?: Array<{
+    code: string;
+    discount_type: 'percent' | 'fixed';
+    discount_value: number;
+  }>;
 }
 
 export function PriceCalculator({
@@ -33,6 +39,7 @@ export function PriceCalculator({
   courses,
   cohorts,
   initialTrackSlug,
+  publicCoupons = [],
 }: PriceCalculatorProps) {
   const router = useRouter();
 
@@ -82,9 +89,17 @@ export function PriceCalculator({
   const [addons, setAddons] = useState<AddonKey[]>(['certificate']);
   const [couponInput, setCouponInput] = useState('');
   const [appliedCouponCode, setAppliedCouponCode] = useState('');
+  const didAutoApplyRef = useRef(false);
   const [gateway, setGateway] = useState<'demo_gateway' | 'razorpay'>('razorpay');
 
   const activeCohort = courseCohorts.find((c) => c.id === selectedCohortId) || null;
+  const remainingSeats =
+    mode !== 'self_paced' && activeCohort
+      ? Math.max(0, activeCohort.seat_cap - activeCohort.seats_taken)
+      : null;
+  const maxSelectableSeats =
+    remainingSeats !== null ? Math.max(1, remainingSeats) : 30;
+  const effectiveSeats = Math.min(seats, maxSelectableSeats);
 
   // Instant client-side calculation for 0ms slider responsiveness
   const instantBreakdown = useMemo(() => {
@@ -94,17 +109,49 @@ export function PriceCalculator({
       selfPacedDiscountPct: activeCourse.self_paced_discount_pct,
       corporateMultiplier: Number(activeCourse.corporate_multiplier),
       mode,
-      seats,
+      seats: effectiveSeats,
       addons,
       cohortStartDate: activeCohort?.start_date || null,
       coupon: null,
     });
-  }, [activeCourse, mode, seats, addons, activeCohort]);
+  }, [activeCourse, mode, effectiveSeats, addons, activeCohort]);
 
   const [serverBreakdown, setServerBreakdown] = useState(instantBreakdown);
   const [couponLoading, setCouponLoading] = useState(false);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (didAutoApplyRef.current || !activeCourse) return;
+    const urlCode = (
+      new URLSearchParams(window.location.search).get('coupon') || ''
+    )
+      .trim()
+      .toUpperCase();
+    if (!urlCode) return;
+    didAutoApplyRef.current = true;
+    fetch('/api/pricing', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        courseId: activeCourse.id,
+        cohortId: mode === 'self_paced' ? null : selectedCohortId || null,
+        mode,
+        seats: effectiveSeats,
+        addons,
+        couponCode: urlCode,
+      }),
+    })
+      .then(async (res) => {
+        const data = await res.json();
+        setCouponInput(urlCode);
+        if (res.ok && data.breakdown) {
+          setServerBreakdown(data.breakdown);
+          setAppliedCouponCode(urlCode);
+        }
+      })
+      .catch(() => {});
+  }, [activeCourse, addons, effectiveSeats, mode, selectedCohortId]);
 
   async function applyCoupon(codeToApply?: string) {
     if (!activeCourse) return;
@@ -125,7 +172,7 @@ export function PriceCalculator({
           courseId: activeCourse.id,
           cohortId: mode === 'self_paced' ? null : selectedCohortId || null,
           mode,
-          seats,
+          seats: effectiveSeats,
           addons,
           couponCode: code,
         }),
@@ -134,7 +181,8 @@ export function PriceCalculator({
       if (!res.ok) {
         if (data.breakdown) setServerBreakdown(data.breakdown);
         const msg = data.error || 'Could not validate coupon.';
-        setErrorMsg(msg);
+        // Coupon error is already displayed under the coupon input above
+        // setErrorMsg(msg);
         toast.error(msg);
         return;
       }
@@ -187,7 +235,7 @@ export function PriceCalculator({
         courseId: activeCourse.id,
         cohortId: mode === 'self_paced' ? null : selectedCohortId || null,
         mode,
-        seats,
+        seats: effectiveSeats,
         corporateOrgName: mode === 'corporate' ? corporateOrgName : undefined,
         addons,
         couponCode: appliedCouponCode || undefined,
@@ -234,7 +282,7 @@ export function PriceCalculator({
             courseId: activeCourse.id,
             cohortId: mode === 'self_paced' ? null : selectedCohortId || null,
             mode,
-            seats,
+            seats: effectiveSeats,
             addons,
             couponCode: appliedCouponCode || undefined,
           }),
@@ -400,7 +448,8 @@ export function PriceCalculator({
             >
               {courseCohorts.map((ch) => (
                 <option key={ch.id} value={ch.id}>
-                  {ch.name} · Starts {ch.start_date} ({ch.seat_cap - ch.seats_taken} seats left)
+                  {ch.name} · Starts {formatDateDDMMYYYY(ch.start_date)} (
+                  {ch.seat_cap - ch.seats_taken} seats left)
                 </option>
               ))}
             </select>
@@ -409,17 +458,18 @@ export function PriceCalculator({
 
         {/* 3. Seats & Volume Discount */}
         <div>
-          <div className="flex items-center justify-between mb-2">
-            <label className="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-              <Users className="h-3.5 w-3.5" />
-              4. Seats ({seats})
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-2">
+            <label className="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5 shrink-0">
+              <Users className="h-3.5 w-3.5 shrink-0" />
+              4. Seats ({effectiveSeats}
+              {remainingSeats !== null ? ` of ${remainingSeats} left` : ''})
             </label>
             <span className="text-xs font-semibold text-emerald-700">
-              {seats >= 20
+              {effectiveSeats >= 20
                 ? '20% Volume Discount Active'
-                : seats >= 10
+                : effectiveSeats >= 10
                 ? '15% Volume Discount Active'
-                : seats >= 5
+                : effectiveSeats >= 5
                 ? '10% Volume Discount Active'
                 : '5+ seats unlock automatic group discount'}
             </span>
@@ -427,16 +477,22 @@ export function PriceCalculator({
           <input
             type="range"
             min={1}
-            max={30}
-            value={seats}
+            max={maxSelectableSeats}
+            disabled={remainingSeats === 0}
+            value={effectiveSeats}
             onChange={(e) => setSeats(Number(e.target.value))}
-            className="w-full accent-orange-600 cursor-pointer"
+            className="w-full accent-orange-600 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           />
-          <div className="flex justify-between text-[11px] text-slate-400 mt-1">
+          {remainingSeats === 0 && (
+            <p className="mt-1 text-xs font-semibold text-rose-600">
+              This cohort is full. Select another cohort or Self-Paced mode.
+            </p>
+          )}
+          <div className="grid grid-cols-4 gap-1 text-[10px] sm:text-[11px] text-slate-400 mt-1">
             <span>1 seat</span>
-            <span>5 seats (10% off)</span>
-            <span>10 seats (15% off)</span>
-            <span>20+ seats (20% off)</span>
+            <span className="text-center">5 (10% off)</span>
+            <span className="text-center">10 (15% off)</span>
+            <span className="text-right">20+ (20% off)</span>
           </div>
 
           {mode === 'corporate' && (
@@ -448,7 +504,7 @@ export function PriceCalculator({
                 type="text"
                 value={corporateOrgName}
                 onChange={(e) => setCorporateOrgName(e.target.value)}
-                placeholder="e.g. Parsh Technologies Pvt Ltd"
+                placeholder="e.g. XYZ Technologies Pvt Ltd"
                 className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm focus:border-orange-500 focus:outline-none"
               />
             </div>
@@ -468,15 +524,15 @@ export function PriceCalculator({
                   key={addon.key}
                   type="button"
                   onClick={() => toggleAddon(addon.key)}
-                  className={`w-full flex items-center justify-between rounded-xl border p-3.5 text-left transition-all ${
+                  className={`w-full flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border p-3.5 text-left transition-all ${
                     checked
-                      ? 'border-orange-600 bg-orange-50/50'
+                      ? 'border-orange-600 bg-orange-50/70 ring-1 ring-orange-600'
                       : 'border-stone-200 hover:border-stone-300'
                   }`}
                 >
-                  <div className="flex items-start gap-3">
+                  <div className="flex items-start gap-3 min-w-0">
                     <span
-                      className={`mt-0.5 flex h-5 w-5 items-center justify-center rounded-md border ${
+                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
                         checked
                           ? 'border-orange-600 bg-orange-600 text-white'
                           : 'border-stone-300 bg-white'
@@ -484,14 +540,14 @@ export function PriceCalculator({
                     >
                       {checked && <Check className="h-3.5 w-3.5" />}
                     </span>
-                    <div>
+                    <div className="min-w-0">
                       <div className="text-sm font-semibold text-slate-900">
                         {addon.label}
                       </div>
-                      <div className="text-xs text-slate-500">{addon.description}</div>
+                      <div className="text-xs text-slate-500 mt-0.5">{addon.description}</div>
                     </div>
                   </div>
-                  <span className="text-sm font-bold text-slate-800 shrink-0 ml-3">
+                  <span className="text-sm font-bold text-slate-800 shrink-0 pl-8 sm:pl-3">
                     +{formatInr(addon.priceInr)}
                   </span>
                 </button>
@@ -502,16 +558,16 @@ export function PriceCalculator({
       </div>
 
       {/* Live Summary & Checkout Column */}
-      <div className="lg:col-span-5 rounded-2xl border border-slate-900/10 bg-slate-900 text-white p-6 sm:p-8 shadow-xl sticky top-24">
-        <div className="flex items-center justify-between border-b border-white/10 pb-4">
-          <div>
+      <div className="lg:col-span-5 rounded-2xl border border-slate-900/10 bg-slate-900 text-white p-5 sm:p-8 shadow-xl lg:sticky lg:top-24">
+        <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
+          <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-wider text-orange-400">
               Instant Tax-Inclusive Quote
             </p>
             <h4 className="text-lg font-bold mt-0.5">{activeCourse.title}</h4>
           </div>
-          <span className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-mono">
-            {seats} {seats === 1 ? 'seat' : 'seats'}
+          <span className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-mono shrink-0">
+            {effectiveSeats} {effectiveSeats === 1 ? 'seat' : 'seats'}
           </span>
         </div>
 
@@ -527,15 +583,31 @@ export function PriceCalculator({
               value={couponInput}
               onChange={(e) => setCouponInput(e.target.value)}
               placeholder="Enter code"
-              className="flex-1 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-sm text-white placeholder:text-slate-400 focus:border-orange-500 focus:outline-none uppercase"
+              className="flex-1 min-w-0 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-sm text-white placeholder:text-slate-400 focus:border-orange-500 focus:outline-none uppercase"
             />
             <button
               type="button"
               onClick={() => applyCoupon()}
-              disabled={couponLoading}
-              className="rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/20 transition-colors disabled:opacity-50"
+              disabled={
+                couponLoading ||
+                !couponInput.trim() ||
+                Boolean(
+                  appliedCouponCode &&
+                    !display.couponError &&
+                    display.couponDiscountInr > 0 &&
+                    couponInput.trim().toUpperCase() === appliedCouponCode
+                )
+              }
+              className="shrink-0 rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
-              {couponLoading ? '...' : 'Apply'}
+              {couponLoading
+                ? '...'
+                : appliedCouponCode &&
+                  !display.couponError &&
+                  display.couponDiscountInr > 0 &&
+                  couponInput.trim().toUpperCase() === appliedCouponCode
+                ? 'Applied'
+                : 'Apply'}
             </button>
           </div>
           {display.couponError && (
@@ -546,12 +618,33 @@ export function PriceCalculator({
               Coupon {appliedCouponCode} applied!
             </p>
           )}
+          {publicCoupons.length > 0 && (
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {publicCoupons.map((c) => (
+                <button
+                  key={c.code}
+                  type="button"
+                  onClick={() => {
+                    setCouponInput(c.code);
+                    applyCoupon(c.code);
+                  }}
+                  className="rounded-md border border-white/15 bg-white/5 px-2 py-0.5 text-[11px] font-mono text-orange-300 hover:bg-white/15 transition-colors"
+                >
+                  {c.code} (
+                  {c.discount_type === 'percent'
+                    ? `${c.discount_value}%`
+                    : formatInr(c.discount_value)}
+                  )
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Price Breakdown */}
         <div className="mt-6 space-y-2.5 text-sm border-t border-white/10 pt-5">
           <div className="flex justify-between text-slate-300">
-            <span>Subtotal ({seats} seat{seats > 1 ? 's' : ''})</span>
+            <span>Subtotal ({effectiveSeats} seat{effectiveSeats > 1 ? 's' : ''})</span>
             <span>{formatInr(display.subtotalInr)}</span>
           </div>
           {display.volumeDiscountInr > 0 && (
@@ -577,14 +670,14 @@ export function PriceCalculator({
             <span>{formatInr(display.taxInr)}</span>
           </div>
 
-          <div className="flex items-baseline justify-between border-t border-white/15 pt-4 mt-3">
-            <div>
+          <div className="flex items-baseline justify-between gap-2 border-t border-white/15 pt-4 mt-3">
+            <div className="min-w-0">
               <span className="text-base font-bold">Total Payable</span>
               <span className="block text-[11px] text-slate-400">
                 {formatInr(display.perSeatTotalInr)} / seat · Tax-inclusive
               </span>
             </div>
-            <span className="text-3xl font-extrabold text-orange-400">
+            <span className="text-2xl sm:text-3xl font-extrabold text-orange-400 shrink-0">
               {formatInr(display.totalInr)}
             </span>
           </div>
@@ -595,7 +688,7 @@ export function PriceCalculator({
           <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
             Payment Gateway
           </label>
-          <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
             {(
               [
                 { id: 'razorpay', label: 'Razorpay (UPI / Card)' },
@@ -627,7 +720,7 @@ export function PriceCalculator({
         <button
           type="button"
           onClick={handleCheckout}
-          disabled={checkoutLoading}
+          disabled={checkoutLoading || remainingSeats === 0}
           className="mt-6 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-orange-600/25 hover:bg-orange-500 transition-all disabled:opacity-60 cursor-pointer"
         >
           {checkoutLoading ? (

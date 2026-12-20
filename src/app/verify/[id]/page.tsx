@@ -1,15 +1,21 @@
 import Link from 'next/link';
 import { Award, CheckCircle2, Download, ShieldAlert, ArrowLeft } from 'lucide-react';
 import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { formatDateDDMMYYYY } from '@/lib/date';
 
 export const dynamic = 'force-dynamic';
 
 export default async function VerifyCertificateDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ from?: string }>;
 }) {
   const { id } = await params;
+  const { from } = await searchParams;
+  const backHref = from === 'dashboard' ? '/dashboard' : '/verify';
+  const backLabel = from === 'dashboard' ? 'Back to Dashboard' : 'Verify another ID';
   const decodedId = decodeURIComponent(id).trim().toUpperCase();
 
   const admin = createAdminSupabaseClient();
@@ -22,15 +28,15 @@ export default async function VerifyCertificateDetailPage({
   return (
     <div className="mx-auto max-w-2xl px-4 py-16">
       <Link
-        href="/verify"
+        href={backHref}
         className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-orange-600 mb-6"
       >
         <ArrowLeft className="h-4 w-4" />
-        Verify another ID
+        {backLabel}
       </Link>
 
       {cert ? (
-        <div className="rounded-3xl border-2 border-emerald-500/30 bg-white p-8 sm:p-10 shadow-md">
+        <div className="rounded-3xl border-2 border-emerald-500/30 bg-white p-5 sm:p-10 shadow-md">
           <div className="flex items-center gap-3 text-emerald-700">
             <CheckCircle2 className="h-7 w-7 shrink-0" />
             <div>
@@ -61,11 +67,7 @@ export default async function VerifyCertificateDetailPage({
             <div>
               <span className="text-xs text-slate-500 block">Issued On</span>
               <span className="font-bold text-slate-900">
-                {new Date(cert.issued_at).toLocaleDateString('en-US', {
-                  year: 'numeric',
-                  month: 'long',
-                  day: 'numeric',
-                })}
+                {formatDateDDMMYYYY(cert.issued_at)}
               </span>
             </div>
           </div>

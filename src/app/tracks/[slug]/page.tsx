@@ -10,6 +10,8 @@ import {
   Users,
 } from 'lucide-react';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { formatDateDDMMYYYY } from '@/lib/date';
 import { PriceCalculator } from '@/components/PriceCalculator';
 import { CourseVideoPlayer } from '@/components/CourseVideoPlayer';
 import { formatInr } from '@/lib/pricing';
@@ -32,21 +34,47 @@ export default async function TrackDetailPage({
 
   if (!track) notFound();
 
-  const [{ data: courses }, { data: allCourses }, { data: cohorts }, { data: sampleBlocks }, { data: allModules }] =
+  const admin = createAdminSupabaseClient();
+  const [{ data: courses }, { data: allCourses }, { data: cohorts }, { data: allModules }, { data: couponsData }] =
     await Promise.all([
       supabase.from('courses').select('*').eq('track_id', track.id).eq('is_published', true),
       supabase.from('courses').select('*').eq('is_published', true),
       supabase.from('cohorts').select('*').eq('is_archived', false).order('start_date'),
-      supabase.from('content_blocks').select('*').eq('is_sample_preview', true).limit(2),
       supabase
         .from('modules')
-        .select('id, course_id, title, sort_order, module_blocks(sort_order, content_blocks(id, title, type, duration_minutes, is_sample_preview))')
+        .select('id, course_id, title, sort_order, module_blocks(sort_order, content_blocks:content_blocks!module_blocks_block_id_fkey(*))')
         .order('sort_order'),
+      admin
+        .from('coupons')
+        .select('code, discount_type, discount_value, expires_at, max_uses, times_used')
+        .eq('is_active', true)
+        .eq('is_single_use', false)
+        .limit(12),
     ]);
 
   const trackCourses = (courses || []) as Course[];
   const typedCohorts = (cohorts || []) as Cohort[];
-  const samples = (sampleBlocks || []) as ContentBlock[];
+
+  // Extract track-specific sample preview blocks (video + reading) from this track's own courses
+  const trackCourseIds = new Set(trackCourses.map((c) => c.id));
+  const seenSampleIds = new Set<string>();
+  const samples: ContentBlock[] = [];
+  for (const mod of allModules || []) {
+    if (!trackCourseIds.has(mod.course_id)) continue;
+    const mbs = (mod.module_blocks || []) as Array<{
+      sort_order: number;
+      content_blocks: ContentBlock | ContentBlock[] | null;
+    }>;
+    for (const mb of mbs.sort((a, b) => a.sort_order - b.sort_order)) {
+      const cb = Array.isArray(mb.content_blocks)
+        ? mb.content_blocks[0]
+        : mb.content_blocks;
+      if (cb && cb.is_sample_preview && !seenSampleIds.has(cb.id)) {
+        seenSampleIds.add(cb.id);
+        samples.push(cb);
+      }
+    }
+  }
 
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 space-y-14">
@@ -59,7 +87,7 @@ export default async function TrackDetailPage({
           All 6 Tracks
         </Link>
 
-        <div className="mt-6 rounded-3xl border border-stone-200 bg-white p-8 sm:p-10 shadow-sm">
+        <div className="mt-6 rounded-3xl border border-stone-200 bg-white p-5 sm:p-10 shadow-sm">
           <span
             className="inline-flex rounded-full px-3 py-1 text-xs font-bold text-white"
             style={{ backgroundColor: track.accent_color }}
@@ -80,6 +108,11 @@ export default async function TrackDetailPage({
         <h2 className="text-2xl font-bold text-slate-900">
           Programs &amp; Upcoming Cohorts
         </h2>
+        {trackCourses.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-8 text-center text-sm text-slate-500">
+            No published programs found in this track yet.
+          </div>
+        ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {trackCourses.map((course) => {
             const courseCohorts = typedCohorts.filter((c) => c.course_id === course.id);
@@ -176,7 +209,7 @@ export default async function TrackDetailPage({
                         >
                           <span className="font-semibold flex items-center gap-1.5">
                             <Calendar className="h-3.5 w-3.5 text-orange-600" />
-                            {ch.name} ({ch.start_date})
+                            {ch.name} ({formatDateDDMMYYYY(ch.start_date)})
                           </span>
                           <span className="inline-flex items-center gap-1 text-slate-500">
                             <Users className="h-3.5 w-3.5" />
@@ -211,6 +244,7 @@ export default async function TrackDetailPage({
             );
           })}
         </div>
+        )}
       </section>
 
       {/* Public Sample Lesson Preview */}
@@ -240,7 +274,9 @@ export default async function TrackDetailPage({
                     )}
                     {block.type} preview
                   </span>
-                  <span className="text-xs text-slate-500">{block.duration_minutes} min</span>
+                  {block.type !== 'video' && (
+                    <span className="text-xs text-slate-500">{block.duration_minutes} min</span>
+                  )}
                 </div>
                 <h3 className="text-lg font-bold text-slate-900">{block.title}</h3>
                 {block.type === 'video' && block.video_url && (
@@ -278,6 +314,25 @@ export default async function TrackDetailPage({
           courses={(allCourses || []) as Course[]}
           cohorts={typedCohorts}
           initialTrackSlug={track.slug}
+          publicCoupons={((couponsData || []) as Array<{
+            code: string;
+            discount_type: 'percent' | 'fixed';
+            discount_value: number;
+            expires_at: string | null;
+            max_uses: number | null;
+            times_used: number;
+          }>)
+            .filter(
+              (c) =>
+                (!c.expires_at || new Date(c.expires_at) > new Date()) &&
+                (c.max_uses === null || c.times_used < c.max_uses)
+            )
+            .slice(0, 6)
+            .map(({ code, discount_type, discount_value }) => ({
+              code,
+              discount_type,
+              discount_value,
+            }))}
         />
       </section>
     </div>

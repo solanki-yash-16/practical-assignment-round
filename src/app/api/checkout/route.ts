@@ -238,13 +238,15 @@ export async function POST(req: Request) {
       .single();
 
     // 4. Create or retrieve enrolment
-    const { data: existingEnrolment } = await admin
+    let existingEnrolQuery = admin
       .from('enrolments')
       .select('id')
       .eq('user_id', user.id)
-      .eq('course_id', course.id)
-      .is('cohort_id', cohort?.id || null)
-      .maybeSingle();
+      .eq('course_id', course.id);
+    existingEnrolQuery = cohort?.id
+      ? existingEnrolQuery.eq('cohort_id', cohort.id)
+      : existingEnrolQuery.is('cohort_id', null);
+    const { data: existingEnrolment } = await existingEnrolQuery.maybeSingle();
 
     let enrolmentId = existingEnrolment?.id;
     if (!enrolmentId) {
@@ -264,13 +266,13 @@ export async function POST(req: Request) {
 
       if (enrolErr) throw enrolErr;
       enrolmentId = enrolment.id;
+    }
 
-      if (cohort) {
-        await admin
-          .from('cohorts')
-          .update({ seats_taken: cohort.seats_taken + seats })
-          .eq('id', cohort.id);
-      }
+    if (cohort) {
+      await admin
+        .from('cohorts')
+        .update({ seats_taken: cohort.seats_taken + seats })
+        .eq('id', cohort.id);
     }
 
     // 5. Send welcome email notification
@@ -284,6 +286,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json(
       {
+        message: 'Enrolment and payment completed successfully.',
         order,
         invoice,
         enrolmentId,

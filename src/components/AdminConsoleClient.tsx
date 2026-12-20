@@ -5,18 +5,28 @@ import {
   AlertTriangle,
   Archive,
   Award,
+  Check,
+  CheckCheck,
   CheckCircle2,
   Download,
   FileSpreadsheet,
+  Loader2,
   Megaphone,
-  Search,
+  Pencil,
   Send,
+  Tag,
+  Trash2,
   TrendingUp,
   Users,
+  X,
 } from 'lucide-react';
 import { formatInr } from '@/lib/pricing';
+import { formatDateDDMMYYYY } from '@/lib/date';
 import { toast as sonnerToast } from 'sonner';
-import type { PipelineStage } from '@/types/database';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { DataTable } from '@/components/DataTable';
+import { PaginationBar, SearchFilterBar } from '@/components/SearchFilterBar';
+import type { Coupon, PipelineStage } from '@/types/database';
 
 const PIPELINE_STAGES: PipelineStage[] = [
   'enquiry',
@@ -53,6 +63,12 @@ export interface AdminSubmissionRow {
   submitted_at: string;
   learner_name: string;
   block_title: string;
+  feedback: Array<{
+    id: string;
+    action: string;
+    comment: string;
+    reviewed_at: string;
+  }>;
 }
 
 export interface AdminCohortRow {
@@ -81,6 +97,7 @@ interface AdminConsoleClientProps {
   cohorts: AdminCohortRow[];
   analytics: TrackAnalyticsRow[];
   totalRevenueInr: number;
+  coupons: Coupon[];
 }
 
 export function AdminConsoleClient({
@@ -90,47 +107,90 @@ export function AdminConsoleClient({
   cohorts: initialCohorts,
   analytics,
   totalRevenueInr,
+  coupons: initialCoupons,
 }: AdminConsoleClientProps) {
-  const [tab, setTab] = useState<'pipeline' | 'grading' | 'bulk' | 'analytics'>('pipeline');
+  const [tab, setTab] = useState<'pipeline' | 'grading' | 'bulk' | 'analytics' | 'coupons'>('pipeline');
   const toastPopup = sonnerToast;
   const [enrolments, setEnrolments] = useState(initialEnrolments);
   const [submissions, setSubmissions] = useState(initialSubmissions);
   const [cohorts, setCohorts] = useState(initialCohorts);
+  const [coupons, setCoupons] = useState(initialCoupons);
 
-  // Filters
-  const [search, setSearch] = useState('');
-  const [stageFilter, setStageFilter] = useState<string>('all');
-  const [cohortFilter, setCohortFilter] = useState<string>('all');
+  // Grading Queue filters & pagination
+  const [gradeSearch, setGradeSearch] = useState('');
+  const [gradeStatusFilter, setGradeStatusFilter] = useState<string>('all');
+  const [gradePage, setGradePage] = useState(1);
+  const [gradePageSize, setGradePageSize] = useState(5);
 
   // Grading modal/inline state
   const [reviewComment, setReviewComment] = useState<Record<string, string>>({});
+  const [editingFeedbackId, setEditingFeedbackId] = useState<string | null>(null);
+  const [editingFeedbackText, setEditingFeedbackText] = useState('');
+  const [pendingDeleteFeedback, setPendingDeleteFeedback] = useState<{
+    submissionId: string;
+    feedbackId: string;
+    comment: string;
+  } | null>(null);
+  const [deletingFeedback, setDeletingFeedback] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   // Bulk CSV & Announcements
   const [bulkCohortId, setBulkCohortId] = useState(cohorts[0]?.id || '');
-  const [csvText, setCsvText] = useState('email,full_name\nriya.demo@ptlearn.dev,Riya Demo');
+  const [csvText, setCsvText] = useState('');
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [bulkLoading, setBulkLoading] = useState(false);
 
   const [annCohortId, setAnnCohortId] = useState(cohorts[0]?.id || '');
   const [annTitle, setAnnTitle] = useState('');
   const [annBody, setAnnBody] = useState('');
+  const [annLoading, setAnnLoading] = useState(false);
+  const [batchLoading, setBatchLoading] = useState(false);
+  const [couponLoading, setCouponLoading] = useState(false);
+  const [reviewLoading, setReviewLoading] = useState<{
+    submissionId: string;
+    action: 'revision_requested' | 'passed' | 'failed';
+  } | null>(null);
+
+  // Admin-only Coupon creation state
+  const [cCode, setCCode] = useState('');
+  const [cDesc, setCDesc] = useState('');
+  const [cType, setCType] = useState<'percent' | 'fixed'>('percent');
+  const [cValue, setCValue] = useState(15);
+  const [cSingleUse, setCSingleUse] = useState(false);
+  const [cMaxUses, setCMaxUses] = useState(100);
+  const [cExpiry, setCExpiry] = useState('');
+  const [editingCouponId, setEditingCouponId] = useState<string | null>(null);
+  const [pendingDeleteCoupon, setPendingDeleteCoupon] = useState<{
+    id: string;
+    code: string;
+  } | null>(null);
+  const [deletingCoupon, setDeletingCoupon] = useState(false);
+  const [archivingCohortId, setArchivingCohortId] = useState<string | null>(null);
   const [nowMs] = useState(() => Date.now());
 
-  const filteredEnrolments = useMemo(() => {
-    return enrolments.filter((e) => {
-      const q = search.trim().toLowerCase();
+  const filteredSubmissions = useMemo(() => {
+    return submissions.filter((s) => {
+      const q = gradeSearch.trim().toLowerCase();
       const matchesQ =
         !q ||
-        e.learner_name.toLowerCase().includes(q) ||
-        e.learner_email.toLowerCase().includes(q) ||
-        e.track_name.toLowerCase().includes(q);
-      const matchesStage = stageFilter === 'all' || e.pipeline_stage === stageFilter;
-      const matchesCohort =
-        cohortFilter === 'all' || e.cohort_id === cohortFilter;
-      return matchesQ && matchesStage && matchesCohort;
+        s.learner_name.toLowerCase().includes(q) ||
+        s.block_title.toLowerCase().includes(q);
+      const matchesStatus =
+        gradeStatusFilter === 'all' || s.status === gradeStatusFilter;
+      return matchesQ && matchesStatus;
     });
-  }, [enrolments, search, stageFilter, cohortFilter]);
+  }, [submissions, gradeSearch, gradeStatusFilter]);
+
+  const gradeTotalPages = Math.max(1, Math.ceil(filteredSubmissions.length / gradePageSize));
+  const safeGradePage = Math.min(gradePage, gradeTotalPages);
+  const pagedSubmissions = useMemo(
+    () =>
+      filteredSubmissions.slice(
+        (safeGradePage - 1) * gradePageSize,
+        safeGradePage * gradePageSize
+      ),
+    [filteredSubmissions, safeGradePage, gradePageSize]
+  );
 
   function isAtRisk(row: AdminEnrolmentRow) {
     const daysInactive =
@@ -157,20 +217,105 @@ export function AdminConsoleClient({
     submissionId: string,
     action: 'revision_requested' | 'passed' | 'failed'
   ) {
-    const comment =
-      reviewComment[submissionId]?.trim() ||
-      (action === 'passed' ? 'Great work! Capstone approved.' : 'Please revise and resubmit.');
-    const res = await fetch(`/api/submissions/${submissionId}/review`, {
-      method: 'POST',
+    if (reviewLoading?.submissionId === submissionId) return;
+    setReviewLoading({ submissionId, action });
+    try {
+      const comment =
+        reviewComment[submissionId]?.trim() ||
+        (action === 'passed' ? 'Great work! Capstone approved.' : 'Please revise and resubmit.');
+      const res = await fetch(`/api/submissions/${submissionId}/review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, comment }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const createdFb = data.feedback || {
+          id: `${nowMs}`,
+          action,
+          comment,
+          reviewed_at: new Date(nowMs).toISOString(),
+        };
+        setSubmissions((prev) =>
+          prev.map((s) =>
+            s.id === submissionId
+              ? {
+                  ...s,
+                  status: action,
+                  feedback: [...(s.feedback || []), createdFb],
+                }
+              : s
+          )
+        );
+        setReviewComment((p) => ({ ...p, [submissionId]: '' }));
+        setToast(`Submission marked as ${action.replace('_', ' ')}.`);
+        toastPopup.success(`Submission marked as ${action.replace('_', ' ')}.`);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toastPopup.error(err.error || 'Failed to submit review');
+      }
+    } finally {
+      setReviewLoading(null);
+    }
+  }
+
+  async function handleSaveEditFeedback(submissionId: string, feedbackId: string) {
+    const trimmed = editingFeedbackText.trim();
+    if (trimmed.length < 2) return;
+    const res = await fetch(`/api/submissions/feedback/${feedbackId}`, {
+      method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, comment }),
+      body: JSON.stringify({ comment: trimmed }),
     });
     if (res.ok) {
       setSubmissions((prev) =>
-        prev.map((s) => (s.id === submissionId ? { ...s, status: action } : s))
+        prev.map((s) =>
+          s.id === submissionId
+            ? {
+                ...s,
+                feedback: s.feedback.map((fb) =>
+                  fb.id === feedbackId ? { ...fb, comment: trimmed } : fb
+                ),
+              }
+            : s
+        )
       );
-      setToast(`Submission marked as ${action.replace('_', ' ')}.`);
-      toastPopup.success(`Submission marked as ${action.replace('_', ' ')}.`);
+      setEditingFeedbackId(null);
+      setEditingFeedbackText('');
+      toastPopup.success('Review updated.');
+    } else {
+      toastPopup.error('Failed to update review.');
+    }
+  }
+
+  async function handleConfirmDeleteFeedback() {
+    if (!pendingDeleteFeedback) return;
+    setDeletingFeedback(true);
+    try {
+      const res = await fetch(
+        `/api/submissions/feedback/${pendingDeleteFeedback.feedbackId}`,
+        { method: 'DELETE' }
+      );
+      if (res.ok) {
+        setSubmissions((prev) =>
+          prev.map((s) =>
+            s.id === pendingDeleteFeedback.submissionId
+              ? {
+                  ...s,
+                  feedback: s.feedback.filter(
+                    (fb) => fb.id !== pendingDeleteFeedback.feedbackId
+                  ),
+                }
+              : s
+          )
+        );
+        setPendingDeleteFeedback(null);
+        toastPopup.success('Review deleted.');
+      } else {
+        toastPopup.error('Failed to delete review.');
+      }
+    } finally {
+      setDeletingFeedback(false);
     }
   }
 
@@ -187,7 +332,9 @@ export function AdminConsoleClient({
       const res = await fetch('/api/admin/bulk-import', { method: 'POST', body: fd });
       const data = await res.json();
       if (!res.ok) {
-        setToast(data.error || 'Bulk import failed.');
+        const msg = data.error || 'Bulk import failed.';
+        setToast(msg);
+        toastPopup.error(msg);
         return;
       }
       setToast(`CSV processed: ${data.enrolledCount} new learner(s) enrolled.`);
@@ -199,60 +346,204 @@ export function AdminConsoleClient({
 
   async function handleBatchCertificates() {
     if (!bulkCohortId) return;
-    const res = await fetch('/api/admin/bulk-certificates', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cohortId: bulkCohortId }),
-    });
-    if (!res.ok) {
-      const err = await res.json();
-      setToast(err.error || 'No eligible learners yet.');
-      return;
+    setBatchLoading(true);
+    try {
+      const res = await fetch('/api/admin/bulk-certificates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cohortId: bulkCohortId }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        setToast(err.error || 'No eligible learners yet.');
+        toastPopup.error(err.error || 'No eligible learners yet.');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Cohort_Certificates_Output.zip`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toastPopup.success('Batch certificates ZIP downloaded.');
+    } finally {
+      setBatchLoading(false);
     }
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Cohort_Certificates_Output.zip`;
-    a.click();
-    URL.revokeObjectURL(url);
   }
 
   async function handleToggleArchive(cohortId: string, currentArchived: boolean) {
-    const res = await fetch('/api/admin/pipeline', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'archive_cohort',
-        cohortId,
-        isArchived: !currentArchived,
-      }),
-    });
-    if (res.ok) {
-      setCohorts((prev) =>
-        prev.map((c) =>
-          c.id === cohortId ? { ...c, is_archived: !currentArchived } : c
-        )
-      );
+    if (archivingCohortId === cohortId) return;
+    setArchivingCohortId(cohortId);
+    try {
+      const res = await fetch('/api/admin/pipeline', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'archive_cohort',
+          cohortId,
+          isArchived: !currentArchived,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setCohorts((prev) =>
+          prev.map((c) =>
+            c.id === cohortId ? { ...c, is_archived: !currentArchived } : c
+          )
+        );
+        toastPopup.success(
+          data.message ||
+            (!currentArchived
+              ? 'Cohort archived successfully.'
+              : 'Cohort restored successfully.')
+        );
+      } else {
+        toastPopup.error(data.error || 'Failed to update cohort archive status.');
+      }
+    } finally {
+      setArchivingCohortId(null);
     }
   }
 
   async function handlePostAnnouncement(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch('/api/admin/pipeline', {
-      method: 'POST',
+    setAnnLoading(true);
+    try {
+      const res = await fetch('/api/admin/pipeline', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'post_announcement',
+          cohortId: annCohortId,
+          title: annTitle,
+          body: annBody,
+        }),
+      });
+      if (res.ok) {
+        setAnnTitle('');
+        setAnnBody('');
+        setToast('Cohort announcement published.');
+        toastPopup.success('Cohort announcement published.');
+      } else {
+        toastPopup.error('Failed to publish announcement.');
+      }
+    } finally {
+      setAnnLoading(false);
+    }
+  }
+
+  function resetCouponForm() {
+    setEditingCouponId(null);
+    setCCode('');
+    setCDesc('');
+    setCType('percent');
+    setCValue(15);
+    setCSingleUse(false);
+    setCMaxUses(100);
+    setCExpiry('');
+  }
+
+  async function handleSubmitCoupon(e: React.FormEvent) {
+    e.preventDefault();
+    setCouponLoading(true);
+    try {
+      if (editingCouponId) {
+        const res = await fetch('/api/admin/coupons', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: editingCouponId,
+            description: cDesc,
+            discountType: cType,
+            discountValue: Number(cValue),
+            isSingleUse: cSingleUse,
+            maxUses: cSingleUse ? 1 : Number(cMaxUses),
+            expiresAt: cExpiry || null,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          toastPopup.error(data.error || 'Could not update coupon.');
+          return;
+        }
+        setCoupons((prev) =>
+          prev.map((c) => (c.id === editingCouponId ? data.coupon : c))
+        );
+        toastPopup.success(`Coupon ${data.coupon.code} updated!`);
+        resetCouponForm();
+      } else {
+        const res = await fetch('/api/admin/coupons', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            code: cCode,
+            description: cDesc,
+            discountType: cType,
+            discountValue: Number(cValue),
+            isSingleUse: cSingleUse,
+            maxUses: Number(cMaxUses),
+            expiresAt: cExpiry || null,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          toastPopup.error(data.error || 'Could not create coupon.');
+          return;
+        }
+        setCoupons((prev) => [data.coupon, ...prev]);
+        toastPopup.success(`Coupon ${data.coupon.code} created!`);
+        resetCouponForm();
+      }
+    } finally {
+      setCouponLoading(false);
+    }
+  }
+
+  async function handleToggleCoupon(id: string, isActive: boolean) {
+    const res = await fetch('/api/admin/coupons', {
+      method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'post_announcement',
-        cohortId: annCohortId,
-        title: annTitle,
-        body: annBody,
-      }),
+      body: JSON.stringify({ id, isActive: !isActive }),
     });
     if (res.ok) {
-      setAnnTitle('');
-      setAnnBody('');
-      setToast('Cohort announcement published.');
+      setCoupons((prev) =>
+        prev.map((c) => (c.id === id ? { ...c, is_active: !isActive } : c))
+      );
+      toastPopup.success(!isActive ? 'Coupon activated.' : 'Coupon deactivated.');
+    }
+  }
+
+  function startEditingCoupon(c: (typeof coupons)[number]) {
+    setEditingCouponId(c.id);
+    setCCode(c.code);
+    setCDesc(c.description || '');
+    setCType(c.discount_type);
+    setCValue(c.discount_value);
+    setCSingleUse(Boolean(c.is_single_use));
+    setCMaxUses(c.max_uses);
+    setCExpiry(
+      c.expires_at ? new Date(c.expires_at).toISOString().slice(0, 10) : ''
+    );
+  }
+
+  async function handleConfirmDeleteCoupon() {
+    if (!pendingDeleteCoupon) return;
+    setDeletingCoupon(true);
+    try {
+      const res = await fetch(
+        `/api/admin/coupons?id=${encodeURIComponent(pendingDeleteCoupon.id)}`,
+        { method: 'DELETE' }
+      );
+      if (res.ok) {
+        setCoupons((prev) => prev.filter((c) => c.id !== pendingDeleteCoupon.id));
+        toastPopup.success(`Coupon ${pendingDeleteCoupon.code} deleted.`);
+        setPendingDeleteCoupon(null);
+      } else {
+        toastPopup.error('Failed to delete coupon.');
+      }
+    } finally {
+      setDeletingCoupon(false);
     }
   }
 
@@ -264,7 +555,7 @@ export function AdminConsoleClient({
           <span className="inline-flex rounded-full bg-slate-900 px-3 py-1 text-xs font-bold uppercase tracking-wider text-orange-400">
             {role} Operations Console
           </span>
-          <h1 className="mt-2 text-3xl font-extrabold text-slate-900">
+          <h1 className="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900">
             Cohorts, Grading &amp; Revenue
           </h1>
         </div>
@@ -280,28 +571,36 @@ export function AdminConsoleClient({
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-stone-200 bg-white p-5">
-          <span className="text-xs font-semibold text-slate-500">Total Enrolments</span>
-          <div className="mt-1 text-2xl font-extrabold text-slate-900">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="rounded-2xl border border-stone-200 bg-white p-3.5 sm:p-5 min-w-0">
+          <span className="block text-[11px] sm:text-xs font-semibold text-slate-500 truncate">
+            Total Enrolments
+          </span>
+          <div className="mt-1 text-xl sm:text-2xl font-extrabold text-slate-900 tabular-nums">
             {enrolments.length}
           </div>
         </div>
-        <div className="rounded-2xl border border-stone-200 bg-white p-5">
-          <span className="text-xs font-semibold text-slate-500">Total Revenue</span>
-          <div className="mt-1 text-2xl font-extrabold text-orange-600">
+        <div className="rounded-2xl border border-stone-200 bg-white p-3.5 sm:p-5 min-w-0">
+          <span className="block text-[11px] sm:text-xs font-semibold text-slate-500 truncate">
+            Total Revenue
+          </span>
+          <div className="mt-1 text-lg sm:text-2xl font-extrabold text-orange-600 tabular-nums break-words">
             {formatInr(totalRevenueInr)}
           </div>
         </div>
-        <div className="rounded-2xl border border-stone-200 bg-white p-5">
-          <span className="text-xs font-semibold text-slate-500">Pending Reviews</span>
-          <div className="mt-1 text-2xl font-extrabold text-slate-900">
+        <div className="rounded-2xl border border-stone-200 bg-white p-3.5 sm:p-5 min-w-0">
+          <span className="block text-[11px] sm:text-xs font-semibold text-slate-500 truncate">
+            Pending Reviews
+          </span>
+          <div className="mt-1 text-xl sm:text-2xl font-extrabold text-slate-900 tabular-nums">
             {submissions.filter((s) => s.status === 'submitted').length}
           </div>
         </div>
-        <div className="rounded-2xl border border-stone-200 bg-white p-5">
-          <span className="text-xs font-semibold text-slate-500">Certified Learners</span>
-          <div className="mt-1 text-2xl font-extrabold text-emerald-600">
+        <div className="rounded-2xl border border-stone-200 bg-white p-3.5 sm:p-5 min-w-0">
+          <span className="block text-[11px] sm:text-xs font-semibold text-slate-500 truncate">
+            Certified Learners
+          </span>
+          <div className="mt-1 text-xl sm:text-2xl font-extrabold text-emerald-600 tabular-nums">
             {enrolments.filter((e) => e.pipeline_stage === 'certified').length}
           </div>
         </div>
@@ -321,6 +620,9 @@ export function AdminConsoleClient({
             { id: 'grading', label: 'Grading Queue', icon: CheckCircle2 },
             { id: 'bulk', label: 'CSV Import & Batch Certs', icon: FileSpreadsheet },
             { id: 'analytics', label: 'Analytics & Archive', icon: TrendingUp },
+            ...(role === 'admin'
+              ? [{ id: 'coupons', label: 'Coupons', icon: Tag } as const]
+              : []),
           ] as const
         ).map((t) => {
           const Icon = t.icon;
@@ -344,161 +646,292 @@ export function AdminConsoleClient({
 
       {/* TAB 1: LEARNER PIPELINE */}
       {tab === 'pipeline' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap gap-3">
-            <div className="relative flex-1 min-w-[220px]">
-              <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-3" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search learner name, email, or track..."
-                className="w-full rounded-xl border border-stone-300 bg-white pl-10 pr-4 py-2 text-sm focus:border-orange-500 focus:outline-none"
-              />
-            </div>
-            <select
-              value={stageFilter}
-              onChange={(e) => setStageFilter(e.target.value)}
-              className="rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm"
-            >
-              <option value="all">All Stages</option>
-              {PIPELINE_STAGES.map((st) => (
-                <option key={st} value={st}>
-                  {st.replace('_', ' ')}
-                </option>
-              ))}
-            </select>
-            <select
-              value={cohortFilter}
-              onChange={(e) => setCohortFilter(e.target.value)}
-              className="rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm"
-            >
-              <option value="all">All Cohorts</option>
-              {cohorts.map((ch) => (
-                <option key={ch.id} value={ch.id}>
-                  {ch.cohort_code}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="overflow-x-auto rounded-2xl border border-stone-200 bg-white shadow-sm">
-            <table className="min-w-full divide-y divide-stone-200 text-sm">
-              <thead className="bg-stone-50 text-left text-xs font-bold uppercase tracking-wider text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Learner</th>
-                  <th className="px-4 py-3">Track / Cohort</th>
-                  <th className="px-4 py-3">Readiness</th>
-                  <th className="px-4 py-3">Progress</th>
-                  <th className="px-4 py-3">Pipeline Stage</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-stone-100">
-                {filteredEnrolments.map((row) => (
-                  <tr key={row.id} className="hover:bg-stone-50/50">
-                    <td className="px-4 py-3.5">
-                      <div className="font-bold text-slate-900">{row.learner_name}</div>
-                      <div className="text-xs text-slate-500">{row.learner_email}</div>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <div className="font-semibold text-slate-800">{row.track_name}</div>
-                      <div className="text-xs font-mono text-slate-500">
-                        {row.cohort_code || 'SELF-PACED'}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
-                        <span
-                          className={`rounded-full px-2 py-0.5 ${
-                            row.payment_cleared
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : 'bg-rose-50 text-rose-700'
-                          }`}
-                        >
-                          {row.payment_cleared ? 'Paid' : 'Unpaid'}
-                        </span>
-                        {isAtRisk(row) && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-amber-700">
-                            <AlertTriangle className="h-3 w-3" />
-                            At Risk
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3.5 font-mono font-bold text-slate-700">
-                      {row.progress_pct}%
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <select
-                        value={row.pipeline_stage}
-                        onChange={(e) =>
-                          handleAdvanceStage(row.id, e.target.value as PipelineStage)
-                        }
-                        className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-semibold capitalize"
-                      >
-                        {PIPELINE_STAGES.map((st) => (
-                          <option key={st} value={st}>
-                            {st.replace('_', ' ')}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <DataTable
+          rows={enrolments}
+          getRowKey={(row) => row.id}
+          emptyMessage="No learners found matching your search or filter criteria."
+          searchPlaceholder="Search learner name, email, or track..."
+          getSearchText={(row) =>
+            `${row.learner_name} ${row.learner_email} ${row.track_name} ${row.cohort_code || ''}`
+          }
+          filters={[
+            {
+              id: 'stage',
+              allLabel: 'All Stages',
+              options: PIPELINE_STAGES.map((st) => ({
+                value: st,
+                label: st.replace('_', ' '),
+              })),
+              match: (row, val) => row.pipeline_stage === val,
+            },
+            {
+              id: 'cohort',
+              allLabel: 'All Cohorts',
+              options: cohorts.map((ch) => ({
+                value: ch.id,
+                label: ch.cohort_code,
+              })),
+              match: (row, val) => row.cohort_id === val,
+            },
+          ]}
+          paginated
+          defaultPageSize={5}
+          columns={[
+            {
+              key: 'learner',
+              header: 'Learner',
+              sortValue: (row) => row.learner_name,
+              render: (row) => (
+                <>
+                  <div className="font-bold text-slate-900">{row.learner_name}</div>
+                  <div className="text-xs text-slate-500">{row.learner_email}</div>
+                </>
+              ),
+            },
+            {
+              key: 'track',
+              header: 'Track / Cohort',
+              sortValue: (row) => row.track_name,
+              render: (row) => (
+                <>
+                  <div className="font-semibold text-slate-800">{row.track_name}</div>
+                  <div className="text-xs font-mono text-slate-500">
+                    {row.cohort_code || 'SELF-PACED'}
+                  </div>
+                </>
+              ),
+            },
+            {
+              key: 'readiness',
+              header: 'Readiness',
+              render: (row) => (
+                <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
+                  <span
+                    className={`rounded-full px-2 py-0.5 ${
+                      row.payment_cleared
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : 'bg-rose-50 text-rose-700'
+                    }`}
+                  >
+                    {row.payment_cleared ? 'Paid' : 'Unpaid'}
+                  </span>
+                  {isAtRisk(row) && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-amber-700">
+                      <AlertTriangle className="h-3 w-3" />
+                      At Risk
+                    </span>
+                  )}
+                </div>
+              ),
+            },
+            {
+              key: 'progress',
+              header: 'Progress',
+              sortValue: (row) => row.progress_pct,
+              cellClassName: 'px-4 py-3.5 font-mono font-bold text-slate-700',
+              render: (row) => `${row.progress_pct}%`,
+            },
+            {
+              key: 'stage',
+              header: 'Pipeline Stage',
+              sortValue: (row) => row.pipeline_stage,
+              render: (row) => (
+                <select
+                  value={row.pipeline_stage}
+                  onChange={(e) =>
+                    handleAdvanceStage(row.id, e.target.value as PipelineStage)
+                  }
+                  className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-semibold capitalize"
+                >
+                  {PIPELINE_STAGES.map((st) => (
+                    <option key={st} value={st}>
+                      {st.replace('_', ' ')}
+                    </option>
+                  ))}
+                </select>
+              ),
+            },
+          ]}
+        />
       )}
 
       {/* TAB 2: GRADING QUEUE */}
       {tab === 'grading' && (
         <div className="space-y-4">
-          {submissions.length === 0 ? (
+          <SearchFilterBar
+            searchValue={gradeSearch}
+            onSearchChange={(val) => {
+              setGradeSearch(val);
+              setGradePage(1);
+            }}
+            placeholder="Search learner or assignment..."
+            filters={[
+              {
+                id: 'status',
+                value: gradeStatusFilter,
+                onChange: (val) => {
+                  setGradeStatusFilter(val);
+                  setGradePage(1);
+                },
+                options: [
+                  { value: 'all', label: 'All Status' },
+                  { value: 'submitted', label: 'Submitted' },
+                  { value: 'revision_requested', label: 'Revision Requested' },
+                  { value: 'passed', label: 'Passed' },
+                  { value: 'failed', label: 'Failed' },
+                ],
+              },
+            ]}
+          />
+
+          {pagedSubmissions.length === 0 ? (
             <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-sm text-slate-500">
-              No assignment submissions yet.
+              No matching assignment submissions.
             </div>
           ) : (
-            submissions.map((sub) => (
+            <div className="max-h-[460px] overflow-y-auto rounded-2xl border border-stone-200/80 bg-stone-50/40 p-3 space-y-2.5">
+              {pagedSubmissions.map((sub) => (
               <div
                 key={sub.id}
-                className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm space-y-3"
+                className="rounded-xl border border-stone-200 bg-white p-3.5 shadow-xs space-y-2"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                     <span className="font-mono text-xs font-bold text-orange-600">
                       v{sub.version_number}
-                    </span>{' '}
-                    <strong className="text-slate-900">{sub.learner_name}</strong> ·{' '}
-                    <span className="text-sm text-slate-600">{sub.block_title}</span>
+                    </span>
+                    <strong className="text-slate-900">{sub.learner_name}</strong>
+                    <span className="text-slate-500 truncate">· {sub.block_title}</span>
+                    {sub.repo_url && (
+                      <a
+                        href={sub.repo_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs text-orange-600 underline ml-1"
+                      >
+                        Repo
+                      </a>
+                    )}
+                    {sub.file_name && (
+                      <a
+                        href={`/api/submissions/${sub.id}/file`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs text-orange-600 underline ml-1"
+                      >
+                        {sub.file_name}
+                      </a>
+                    )}
                   </div>
-                  <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-bold capitalize">
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold capitalize shrink-0 border ${
+                      sub.status === 'passed'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : sub.status === 'revision_requested'
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : sub.status === 'failed'
+                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                        : 'bg-sky-50 text-sky-700 border-sky-200'
+                    }`}
+                  >
                     {sub.status.replace('_', ' ')}
                   </span>
                 </div>
-                <div className="text-xs text-slate-600">
-                  {sub.repo_url && (
-                    <a
-                      href={sub.repo_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-orange-600 underline mr-4"
-                    >
-                      {sub.repo_url}
-                    </a>
-                  )}
-                  {sub.file_name && (
-                    <a
-                      href={`/api/submissions/${sub.id}/file`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-orange-600 underline"
-                    >
-                      Download: {sub.file_name}
-                    </a>
-                  )}
-                </div>
-                <div className="flex flex-col sm:flex-row gap-2 pt-2">
+                {sub.learner_notes && (
+                  <div className="rounded-lg bg-stone-50 border border-stone-200 px-3 py-2 text-xs text-slate-700">
+                    <span className="font-semibold text-slate-900">Learner Note:</span>{' '}
+                    {sub.learner_notes}
+                  </div>
+                )}
+                {sub.feedback && sub.feedback.length > 0 && (
+                  <div className="space-y-1.5">
+                    {sub.feedback.map((fb) => (
+                      <div
+                        key={fb.id}
+                        className={`rounded-lg border px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2 ${
+                          fb.action === 'passed'
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                            : fb.action === 'failed'
+                            ? 'bg-rose-50 border-rose-200 text-rose-900'
+                            : 'bg-amber-50 border-amber-200 text-amber-900'
+                        }`}
+                      >
+                        {editingFeedbackId === fb.id ? (
+                          <div className="flex items-center gap-2 flex-1 min-w-0">
+                            <input
+                              type="text"
+                              value={editingFeedbackText}
+                              onChange={(e) => setEditingFeedbackText(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') handleSaveEditFeedback(sub.id, fb.id);
+                                if (e.key === 'Escape') setEditingFeedbackId(null);
+                              }}
+                              className="flex-1 min-w-0 rounded border border-amber-300 bg-white px-2.5 py-1 text-xs text-slate-900 focus:outline-none"
+                              autoFocus
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleSaveEditFeedback(sub.id, fb.id)}
+                              aria-label="Save review"
+                              className="text-emerald-700 hover:text-emerald-900 cursor-pointer shrink-0"
+                            >
+                              <Check className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingFeedbackId(null)}
+                              aria-label="Cancel edit"
+                              className="text-slate-500 hover:text-slate-800 cursor-pointer shrink-0"
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="min-w-0 flex-1">
+                              <strong>
+                                Review ({fb.action.replace('_', ' ')}):
+                              </strong>{' '}
+                              {fb.comment}
+                              <span className="ml-2 text-[10px] opacity-75">
+                                ·{' '}
+                                {formatDateDDMMYYYY(fb.reviewed_at)}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingFeedbackId(fb.id);
+                                  setEditingFeedbackText(fb.comment);
+                                }}
+                                aria-label="Edit review"
+                                className="text-amber-800/70 hover:text-amber-950 cursor-pointer"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPendingDeleteFeedback({
+                                    submissionId: sub.id,
+                                    feedbackId: fb.id,
+                                    comment: fb.comment,
+                                  })
+                                }
+                                aria-label="Delete review"
+                                className="text-rose-600/80 hover:text-rose-800 cursor-pointer"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="flex flex-col sm:flex-row gap-2 pt-1">
                   <input
                     type="text"
                     value={reviewComment[sub.id] || ''}
@@ -506,35 +939,62 @@ export function AdminConsoleClient({
                       setReviewComment((p) => ({ ...p, [sub.id]: e.target.value }))
                     }
                     placeholder="Add feedback for this version..."
-                    className="flex-1 rounded-xl border border-stone-300 px-3.5 py-2 text-xs"
+                    className="flex-1 rounded-lg border border-stone-300 px-3 py-1.5 text-xs"
                   />
                   <button
                     type="button"
+                    disabled={reviewLoading?.submissionId === sub.id}
                     onClick={() => handleReviewSubmission(sub.id, 'revision_requested')}
-                    className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-800 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                   >
-                    Request Revision
+                    {reviewLoading?.submissionId === sub.id &&
+                      reviewLoading.action === 'revision_requested' && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      )}
+                    {reviewLoading?.submissionId === sub.id &&
+                    reviewLoading.action === 'revision_requested'
+                      ? 'Requesting...'
+                      : 'Request Revision'}
                   </button>
                   <button
                     type="button"
+                    disabled={reviewLoading?.submissionId === sub.id}
                     onClick={() => handleReviewSubmission(sub.id, 'passed')}
-                    className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                   >
-                    Approve &amp; Pass
+                    {reviewLoading?.submissionId === sub.id &&
+                      reviewLoading.action === 'passed' && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      )}
+                    {reviewLoading?.submissionId === sub.id &&
+                    reviewLoading.action === 'passed'
+                      ? 'Approving...'
+                      : 'Approve & Pass'}
                   </button>
                 </div>
               </div>
-            ))
+            ))}
+            </div>
           )}
+          <PaginationBar
+            page={safeGradePage}
+            totalItems={filteredSubmissions.length}
+            pageSize={gradePageSize}
+            onPageChange={setGradePage}
+            onPageSizeChange={(size) => {
+              setGradePageSize(size);
+              setGradePage(1);
+            }}
+          />
         </div>
       )}
 
       {/* TAB 3: BULK CSV IMPORT, BATCH CERTIFICATES & ANNOUNCEMENTS */}
       {tab === 'bulk' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 lg:gap-8">
           <form
             onSubmit={handleBulkImport}
-            className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm space-y-4"
+            className="rounded-2xl border border-stone-200 bg-white p-4 sm:p-6 shadow-sm space-y-4 min-w-0"
           >
             <h2 className="text-lg font-bold text-slate-900">
               CSV Bulk Cohort Import &amp; Batch Certificates
@@ -574,31 +1034,38 @@ export function AdminConsoleClient({
                 rows={4}
                 value={csvText}
                 onChange={(e) => setCsvText(e.target.value)}
-                className="w-full rounded-xl border border-stone-300 p-3 font-mono text-xs"
+                placeholder={'email,full_name\nlearner1@example.com,Aarav Patel\nlearner2@example.com,Diya Sharma'}
+                className="w-full rounded-xl border border-stone-300 p-3 font-mono text-xs placeholder:text-slate-400"
               />
             </div>
             <div className="flex flex-wrap gap-3">
               <button
                 type="submit"
                 disabled={bulkLoading}
-                className="rounded-xl bg-orange-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-orange-700 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-orange-700 disabled:opacity-60 cursor-pointer"
               >
+                {bulkLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 {bulkLoading ? 'Importing...' : 'Run Server CSV Import'}
               </button>
               <button
                 type="button"
+                disabled={batchLoading}
                 onClick={handleBatchCertificates}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
               >
-                <Award className="h-4 w-4 text-orange-400" />
-                Batch Certificates ZIP
+                {batchLoading ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-orange-400" />
+                ) : (
+                  <Award className="h-4 w-4 text-orange-400" />
+                )}
+                {batchLoading ? 'Generating ZIP...' : 'Batch Certificates ZIP'}
               </button>
             </div>
           </form>
 
           <form
             onSubmit={handlePostAnnouncement}
-            className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm space-y-4"
+            className="rounded-2xl border border-stone-200 bg-white p-4 sm:p-6 shadow-sm space-y-4 min-w-0"
           >
             <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
               <Megaphone className="h-5 w-5 text-orange-600" />
@@ -633,10 +1100,15 @@ export function AdminConsoleClient({
             />
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold text-white cursor-pointer"
+              disabled={annLoading}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
             >
-              <Send className="h-3.5 w-3.5" />
-              Publish Announcement
+              {annLoading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Send className="h-3.5 w-3.5" />
+              )}
+              {annLoading ? 'Publishing...' : 'Publish Announcement'}
             </button>
           </form>
         </div>
@@ -645,32 +1117,48 @@ export function AdminConsoleClient({
       {/* TAB 4: ANALYTICS & COHORT ARCHIVE */}
       {tab === 'analytics' && (
         <div className="space-y-8">
-          <div className="overflow-x-auto rounded-2xl border border-stone-200 bg-white shadow-sm">
-            <table className="min-w-full divide-y divide-stone-200 text-sm">
-              <thead className="bg-stone-50 text-left text-xs font-bold uppercase tracking-wider text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Track</th>
-                  <th className="px-4 py-3">Enrolments</th>
-                  <th className="px-4 py-3">Revenue</th>
-                  <th className="px-4 py-3">Avg Progress</th>
-                  <th className="px-4 py-3">Certified</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-stone-100">
-                {analytics.map((a) => (
-                  <tr key={a.trackName}>
-                    <td className="px-4 py-3 font-bold text-slate-900">{a.trackName}</td>
-                    <td className="px-4 py-3">{a.enrolments}</td>
-                    <td className="px-4 py-3 font-bold text-orange-600">
-                      {formatInr(a.revenueInr)}
-                    </td>
-                    <td className="px-4 py-3 font-mono">{a.avgProgressPct}%</td>
-                    <td className="px-4 py-3 font-mono">{a.certifiedCount}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            rows={analytics}
+            getRowKey={(a) => a.trackName}
+            emptyMessage="No track analytics data found yet."
+            columns={[
+              {
+                key: 'track',
+                header: 'Track',
+                sortValue: (a) => a.trackName,
+                cellClassName: 'px-4 py-3 font-bold text-slate-900',
+                render: (a) => a.trackName,
+              },
+              {
+                key: 'enrolments',
+                header: 'Enrolments',
+                sortValue: (a) => a.enrolments,
+                cellClassName: 'px-4 py-3',
+                render: (a) => a.enrolments,
+              },
+              {
+                key: 'revenue',
+                header: 'Revenue',
+                sortValue: (a) => a.revenueInr,
+                cellClassName: 'px-4 py-3 font-bold text-orange-600',
+                render: (a) => formatInr(a.revenueInr),
+              },
+              {
+                key: 'progress',
+                header: 'Avg Progress',
+                sortValue: (a) => a.avgProgressPct,
+                cellClassName: 'px-4 py-3 font-mono',
+                render: (a) => `${a.avgProgressPct}%`,
+              },
+              {
+                key: 'certified',
+                header: 'Certified',
+                sortValue: (a) => a.certifiedCount,
+                cellClassName: 'px-4 py-3 font-mono',
+                render: (a) => a.certifiedCount,
+              },
+            ]}
+          />
 
           <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm space-y-4">
             <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
@@ -678,10 +1166,15 @@ export function AdminConsoleClient({
               Cohort Archive Management
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {cohorts.map((ch) => (
+              {cohorts.length === 0 ? (
+                <p className="text-sm text-slate-500 col-span-2">
+                  No cohorts found.
+                </p>
+              ) : (
+                cohorts.map((ch) => (
                 <div
                   key={ch.id}
-                  className="rounded-xl border border-stone-200 p-4 flex items-center justify-between gap-3"
+                  className="rounded-xl border border-stone-200 p-4 flex flex-wrap items-center justify-between gap-3"
                 >
                   <div>
                     <div className="font-mono text-xs font-bold text-slate-900">
@@ -698,17 +1191,283 @@ export function AdminConsoleClient({
                   </div>
                   <button
                     type="button"
+                    disabled={archivingCohortId === ch.id}
                     onClick={() => handleToggleArchive(ch.id, ch.is_archived)}
-                    className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-semibold hover:border-orange-400 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-semibold hover:border-orange-400 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    {ch.is_archived ? 'Restore' : 'Archive'}
+                    {archivingCohortId === ch.id && (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    )}
+                    {archivingCohortId === ch.id
+                      ? ch.is_archived
+                        ? 'Restoring...'
+                        : 'Archiving...'
+                      : ch.is_archived
+                      ? 'Restore'
+                      : 'Archive'}
                   </button>
                 </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
         </div>
       )}
+
+      {/* TAB 5: ADMIN-ONLY COUPONS */}
+      {tab === 'coupons' && role === 'admin' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <form
+            onSubmit={handleSubmitCoupon}
+            className="lg:col-span-5 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm space-y-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                <Tag className="h-5 w-5 text-orange-600" />
+                {editingCouponId ? `Edit Coupon: ${cCode}` : 'Create Coupon Code'}
+              </h2>
+              {editingCouponId && (
+                <button
+                  type="button"
+                  onClick={resetCouponForm}
+                  className="text-xs font-semibold text-slate-500 hover:text-slate-900 cursor-pointer"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                Coupon Code
+              </label>
+              <input
+                type="text"
+                required
+                disabled={Boolean(editingCouponId)}
+                value={cCode}
+                onChange={(e) => setCCode(e.target.value.toUpperCase())}
+                placeholder="SUMMER20"
+                className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm font-mono uppercase disabled:bg-stone-100 disabled:text-slate-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                Description
+              </label>
+              <input
+                type="text"
+                value={cDesc}
+                onChange={(e) => setCDesc(e.target.value)}
+                placeholder="Campaign 20% discount"
+                className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Discount Type
+                </label>
+                <select
+                  value={cType}
+                  onChange={(e) => setCType(e.target.value as 'percent' | 'fixed')}
+                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                >
+                  <option value="percent">Percent (%)</option>
+                  <option value="fixed">Fixed (INR)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Value
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  value={cValue}
+                  onChange={(e) => setCValue(Number(e.target.value))}
+                  className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Usage Cap
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  disabled={cSingleUse}
+                  value={cSingleUse ? 1 : cMaxUses}
+                  onChange={(e) => setCMaxUses(Number(e.target.value))}
+                  className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm disabled:opacity-50"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Expiry Date (Optional)
+                </label>
+                <input
+                  type="date"
+                  value={cExpiry}
+                  onChange={(e) => setCExpiry(e.target.value)}
+                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={cSingleUse}
+                onChange={(e) => setCSingleUse(e.target.checked)}
+                className="accent-orange-600"
+              />
+              Single-use coupon (1 redemption max)
+            </label>
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                disabled={couponLoading}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-orange-600 py-2.5 text-xs font-bold text-white hover:bg-orange-700 disabled:opacity-60 cursor-pointer"
+              >
+                {couponLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {couponLoading
+                  ? editingCouponId
+                    ? 'Saving...'
+                    : 'Creating...'
+                  : editingCouponId
+                  ? 'Save Changes'
+                  : 'Create Coupon'}
+              </button>
+              {editingCouponId && (
+                <button
+                  type="button"
+                  onClick={resetCouponForm}
+                  className="rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-stone-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
+          </form>
+
+          <div className="lg:col-span-7 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm space-y-3">
+            <h2 className="text-lg font-bold text-slate-900">
+              Active &amp; Past Coupons ({coupons.length})
+            </h2>
+            <div className="space-y-2.5">
+              {coupons.length === 0 ? (
+                <p className="text-sm text-slate-500 py-4">
+                  No coupons found. Create one using the form on the left.
+                </p>
+              ) : (
+                coupons.map((c) => (
+                  <div
+                    key={c.id}
+                    className={`rounded-xl border p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs transition-colors ${
+                      editingCouponId === c.id
+                        ? 'border-orange-400 bg-orange-50/40'
+                        : 'border-stone-200'
+                    }`}
+                  >
+                    <div>
+                      <span className="font-mono font-bold text-sm text-slate-900">
+                        {c.code}
+                      </span>
+                      <span className="ml-2 rounded-full bg-orange-50 px-2 py-0.5 font-semibold text-orange-700">
+                        {c.discount_type === 'percent'
+                          ? `${c.discount_value}% off`
+                          : `${formatInr(c.discount_value)} off`}
+                      </span>
+                      <div className="text-slate-500 mt-1">
+                        {c.description || 'No description'} · Used {c.times_used}/{c.max_uses}
+                        {c.expires_at
+                          ? ` · Expires ${formatDateDDMMYYYY(c.expires_at)}`
+                          : ''}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {c.max_uses !== null && c.times_used >= c.max_uses && (
+                        <span
+                          title="Fully used (redemption limit reached)"
+                          aria-label="Fully used"
+                          className="inline-flex items-center justify-center rounded-lg border border-amber-200 bg-amber-50 p-1.5 text-amber-800 shrink-0"
+                        >
+                          <CheckCheck className="h-3.5 w-3.5" />
+                        </span>
+                      )}
+                      {c.expires_at && new Date(c.expires_at).getTime() <= nowMs && (
+                        <span className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 font-bold text-rose-700 whitespace-nowrap">
+                          Expired
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleToggleCoupon(c.id, c.is_active)}
+                        className={`rounded-lg px-3 py-1.5 font-bold border cursor-pointer ${
+                          c.is_active
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                            : 'border-stone-300 bg-stone-100 text-slate-600'
+                        }`}
+                      >
+                        {c.is_active ? 'Active' : 'Disabled'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => startEditingCoupon(c)}
+                        aria-label={`Edit coupon ${c.code}`}
+                        className="rounded-lg border border-stone-200 p-1.5 text-slate-500 hover:text-slate-900 hover:border-stone-300 cursor-pointer"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPendingDeleteCoupon({ id: c.id, code: c.code })
+                        }
+                        aria-label={`Delete coupon ${c.code}`}
+                        className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={pendingDeleteFeedback !== null}
+        title="Delete review feedback?"
+        description={
+          pendingDeleteFeedback
+            ? `Remove review "${pendingDeleteFeedback.comment}"? This action cannot be undone.`
+            : 'This action cannot be undone.'
+        }
+        confirmLabel="Delete Review"
+        variant="danger"
+        loading={deletingFeedback}
+        onConfirm={handleConfirmDeleteFeedback}
+        onCancel={() => setPendingDeleteFeedback(null)}
+      />
+      <ConfirmDialog
+        open={pendingDeleteCoupon !== null}
+        title="Delete coupon?"
+        description={
+          pendingDeleteCoupon
+            ? `Delete coupon "${pendingDeleteCoupon.code}"? This action cannot be undone.`
+            : 'This action cannot be undone.'
+        }
+        confirmLabel="Delete Coupon"
+        variant="danger"
+        loading={deletingCoupon}
+        onConfirm={handleConfirmDeleteCoupon}
+        onCancel={() => setPendingDeleteCoupon(null)}
+      />
     </div>
   );
 }
