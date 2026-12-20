@@ -153,6 +153,34 @@ export function PriceCalculator({
       .catch(() => {});
   }, [activeCourse, addons, effectiveSeats, mode, selectedCohortId]);
 
+  // Keep serverBreakdown in sync whenever options change while a coupon is applied
+  useEffect(() => {
+    if (!appliedCouponCode || !activeCourse) return;
+    let active = true;
+    fetch('/api/pricing', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        courseId: activeCourse.id,
+        cohortId: mode === 'self_paced' ? null : selectedCohortId || null,
+        mode,
+        seats: effectiveSeats,
+        addons,
+        couponCode: appliedCouponCode,
+      }),
+    })
+      .then(async (res) => {
+        const data = await res.json();
+        if (active && data.breakdown) {
+          setServerBreakdown(data.breakdown);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [appliedCouponCode, activeCourse, mode, effectiveSeats, addons, selectedCohortId]);
+
   async function applyCoupon(codeToApply?: string) {
     if (!activeCourse) return;
     const code = (codeToApply ?? couponInput).trim().toUpperCase();
