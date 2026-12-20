@@ -98,9 +98,10 @@ export async function GET(req: Request) {
       status: 200,
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': `attachment; filename="pt-learn-learner-report-${new Date()
-          .toISOString()
-          .slice(0, 10)}.csv"`,
+        'Content-Disposition': `attachment; filename="pt-learn-learner-report-${new Date().toLocaleDateString(
+          'en-CA',
+          { timeZone: 'Asia/Kolkata' }
+        )}.csv"`,
       },
     });
   } catch (err) {

@@ -21,7 +21,9 @@ export function buildCohortOutputDir(
 ): string {
   const safeCohort = (cohortCode || 'SELF-PACED').replace(/[^A-Za-z0-9_-]/g, '');
   const safeTrack = trackSlug.toUpperCase().replace(/[^A-Za-z0-9_-]/g, '');
-  const yyyyMmDd = date.toISOString().slice(0, 10).replace(/-/g, '');
+  const yyyyMmDd = date
+    .toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+    .replace(/-/g, '');
   return `${safeCohort}_${safeTrack}_${yyyyMmDd}_Output`;
 }
 
